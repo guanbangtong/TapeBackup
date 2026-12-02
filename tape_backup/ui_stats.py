@@ -22,7 +22,7 @@ from . import db
 from .config import Config
 from .copier import format_bytes
 from .ui_records import NumItem, make_table
-from .ui_style import BORDER, bulk_update, MUTED, NUMBER_FONT, PRIMARY, PRIMARY_SOFT, SURFACE, TEXT, UI_FONT, card, label, page_margins
+from .ui_style import BORDER, auto_width, bulk_update, MUTED, NUMBER_FONT, PRIMARY, PRIMARY_SOFT, SURFACE, TEXT, UI_FONT, card, label, page_margins
 
 EMPTY = "还没有备份记录"
 
@@ -233,8 +233,8 @@ class StatsPage(QWidget):
         header.setStretchLastSection(True)  # the tape list takes what is left
         header.setSectionResizeMode(0, QHeaderView.Interactive)
         self.table.setColumnWidth(0, 130)  # long names are shortened; the full name is in the tooltip
+        auto_width(self.table, 1, 2)
         for col in (1, 2):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
             self.table.horizontalHeaderItem(col).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         side = QWidget()
         side.setFixedWidth(440)

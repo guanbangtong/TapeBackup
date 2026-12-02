@@ -1,0 +1,50 @@
+# Settings for the automatic checks only (the program itself is built with build.ps1).
+# tools/check_fast.py runs both checks below; Claude Code runs it after every code edit.
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+# Pinned on purpose: newer ruff versions enable more rules by default.
+select = [
+    "E4", "E7", "E9", "F",  # syntax errors, undefined names, unused imports and variables
+    "B",                    # likely bugs (e.g. a lambda in a loop using the loop variable)
+    "TID251",               # banned APIs, listed below
+]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# The message is the instruction for whoever writes the code.
+"PySide6.QtWidgets.QHeaderView.ResizeToContents".msg = "整列按内容自动宽度时，每改一个格子都会把整列重新量一遍，行多时界面卡死（300 行 18 秒）。用 ui_style.auto_width() 设置，填表放进 ui_style.bulk_update()。"
+"PySide6.QtWidgets.QHeaderView.ResizeMode.ResizeToContents".msg = "同上：用 ui_style.auto_width() 设置，填表放进 ui_style.bulk_update()。"
+
+[tool.ruff.lint.per-file-ignores]
+"tape_backup/ui_style.py" = ["TID251"]  # the only place that wraps ResizeToContents
+
+[tool.importlinter]
+root_package = "tape_backup"
+
+[[tool.importlinter.contracts]]
+name = "核心模块不许引用界面模块"
+type = "forbidden"
+source_modules = [
+    "tape_backup.config",
+    "tape_backup.copier",
+    "tape_backup.db",
+    "tape_backup.engine",
+    "tape_backup.nas_usage",
+    "tape_backup.restore",
+    "tape_backup.source_cleanup",
+]
+forbidden_modules = [
+    "tape_backup.app",
+    "tape_backup.ui_backup",
+    "tape_backup.ui_nas",
+    "tape_backup.ui_records",
+    "tape_backup.ui_restore",
+    "tape_backup.ui_restore_page",
+    "tape_backup.ui_search",
+    "tape_backup.ui_settings",
+    "tape_backup.ui_stats",
+    "tape_backup.ui_style",
+]

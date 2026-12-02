@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from . import db
 from .config import Config
 from .copier import format_bytes
-from .ui_style import bulk_update, label, page_margins, setup_table
+from .ui_style import auto_width, bulk_update, label, page_margins, setup_table
 
 LIMIT = 2000
 TYPING_PAUSE_MS = 300  # search this long after the last keystroke
@@ -126,8 +126,7 @@ class SearchPage(QWidget):
         header = self.table.horizontalHeader()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in range(1, len(HEADERS)):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        auto_width(self.table, *range(1, len(HEADERS)))
 
         self.table.horizontalHeaderItem(1).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.empty_label = label(EMPTY_BEFORE, "hint")

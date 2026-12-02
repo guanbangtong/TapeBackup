@@ -204,7 +204,7 @@ def with_retry(fn: Callable[[], tuple[int, str]], *, attempts: int = 3, delay: f
             deadline = time.monotonic() + delay * (2 ** (attempt - 1))
             while time.monotonic() < deadline:
                 if should_stop():
-                    raise Stopped()
+                    raise Stopped() from e
                 time.sleep(0.05)
     raise AssertionError("unreachable")
 

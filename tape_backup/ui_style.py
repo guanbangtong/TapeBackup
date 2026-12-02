@@ -238,6 +238,13 @@ def setup_table(table: QTableWidget, *, multi_select: bool = False, row_height: 
     header.setSectionResizeMode(QHeaderView.Interactive)
 
 
+def auto_width(table: QTableWidget, *columns: int) -> None:
+    """Size these columns to their contents. Fill the table only inside bulk_update(), see there why."""
+    header = table.horizontalHeader()
+    for col in columns:
+        header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+
+
 @contextmanager
 def bulk_update(table: QTableWidget) -> Iterator[None]:
     """Fill or filter many rows of a table at once, fast.

@@ -748,7 +748,7 @@ def test_connect_migrates_old_schema_without_losing_records(tmp_path):
                 f"SELECT * FROM {table} ORDER BY id"
             )]
             assert len(rows) == len(before[table])
-            for original, migrated in zip(before[table], rows):
+            for original, migrated in zip(before[table], rows, strict=True):
                 assert migrated == original | expected_new[table]
             after[table] = rows
         assert db.pending_deletions(con) == []

@@ -734,7 +734,9 @@ class Engine:
                     arcname = tar_member_name(owner, row["rel_path"])
                     try:
                         size, sha = with_retry(
-                            lambda: tar.add(src, arcname, should_stop=self._stop.is_set, on_bytes=self.progress.add),
+                            lambda src=src, arcname=arcname: tar.add(
+                                src, arcname, should_stop=self._stop.is_set, on_bytes=self.progress.add
+                            ),
                             delay=self._retry_delay,
                             should_stop=self._stop.is_set,
                         )
@@ -882,8 +884,10 @@ class Engine:
                 # The data read back from the staging disk must be what was read from the NAS;
                 # only then does the file get its real name on tape.
                 with_retry(
-                    lambda: copy_file(src, dst, should_stop=self._stop.is_set, on_bytes=self.progress.add,
-                                      chunk=TAPE_CHUNK, expect_sha=sha),
+                    lambda src=src, dst=dst, sha=sha: copy_file(
+                        src, dst, should_stop=self._stop.is_set, on_bytes=self.progress.add,
+                        chunk=TAPE_CHUNK, expect_sha=sha,
+                    ),
                     delay=self._retry_delay,
                     should_stop=self._stop.is_set,
                 )

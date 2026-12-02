@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from . import db
 from .config import Config
 from .copier import format_bytes
-from .ui_style import bulk_update, label, page_margins, setup_table, status_item
+from .ui_style import auto_width, bulk_update, label, page_margins, setup_table, status_item
 
 HEADERS = ["日期", "名称", "磁带号", "大小", "文件数", "批次", "状态", "NAS 源数据", "源文件夹"]
 LEGACY_COLUMNS = {"date", "tape_id", "owner", "size_tb"}
@@ -103,8 +103,7 @@ class RecordsPage(QWidget):
         self.table = make_table(HEADERS)
         self.table.setSortingEnabled(True)
         header = self.table.horizontalHeader()
-        for col in range(len(HEADERS) - 1):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)#自动调整列宽
+        auto_width(self.table, *range(len(HEADERS) - 1))
         header.setSectionResizeMode(len(HEADERS) - 1, QHeaderView.Interactive)
         header.setStretchLastSection(True)  # source folder takes the rest, never below 160 px
         self.table.setColumnWidth(len(HEADERS) - 1, 160)
@@ -117,8 +116,7 @@ class RecordsPage(QWidget):
         tape_header = self.tape_table.horizontalHeader()
         tape_header.setStretchLastSection(False)
         tape_header.setSectionResizeMode(0, QHeaderView.Stretch)
-        tape_header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        tape_header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        auto_width(self.tape_table, 1, 2)
         self.tape_table.horizontalHeaderItem(1).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
         self.find = QLineEdit()
@@ -339,7 +337,7 @@ class RecordsPage(QWidget):
         fh = table.horizontalHeader()
         fh.setStretchLastSection(False)
         fh.setSectionResizeMode(0, QHeaderView.Stretch)
-        fh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        auto_width(table, 1)
         fh.setSectionResizeMode(2, QHeaderView.Stretch)
         close = QPushButton("关闭")
         close.clicked.connect(dlg.accept)

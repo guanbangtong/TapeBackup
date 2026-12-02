@@ -12,7 +12,6 @@ behaviour a backup program should have and currently fail.
 from __future__ import annotations
 
 import builtins
-import csv
 import hashlib
 import os
 import random
@@ -364,7 +363,7 @@ def check_backup(env: Env, owner: str, expected: dict[str, bytes], *, failed=(),
             }
             assert tars_on_tape == tars_recorded, f"tape {tape_id}: tars {tars_on_tape} != recorded {tars_recorded}"
         members = []
-        for tape_id, folder in env.tapes().items():
+        for folder in env.tapes().values():
             arch = os.path.join(folder, eng.archive_dir_name(owner))
             for name in files_under(arch):
                 if os.sep not in name and name.endswith(".tar"):

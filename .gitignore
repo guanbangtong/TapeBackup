@@ -14,3 +14,7 @@ config.json
 
 # 开发时的临时测试数据
 _devtest/
+
+# 检查工具的缓存
+.ruff_cache/
+.import_linter_cache/

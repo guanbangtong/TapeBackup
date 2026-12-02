@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -356,7 +355,7 @@ def test_rerun_after_scoped_delete_without_scope_deletes_rest(env):
     """第二次不选范围：此前留下的非 raw 已在磁带上且未变，应全部删除（与"没选文件夹=照旧"一致）。"""
     spec = {r: b(r) for r in MIXED}
     source, _ = run_with_scope(env, spec, ["keep"])
-    j2 = enqueue(env, source, delete=True)
+    enqueue(env, source, delete=True)
     assert env.run()[0] == "done"
     assert left(source) == set()
 

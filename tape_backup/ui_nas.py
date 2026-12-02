@@ -31,7 +31,7 @@ from .copier import format_bytes
 from .nas_usage import RESULT_FILE, FolderUsage, NasScan, load_result, normalize_root, save_result
 from .ui_records import NumItem, make_table
 from .ui_stats import StatsPage, UsageChart, chart_image, share_text
-from .ui_style import SURFACE, bulk_update, card, label, page_margins, set_prop
+from .ui_style import SURFACE, auto_width, bulk_update, card, label, page_margins, set_prop
 
 TB = 1024 ** 4
 CHART_MIN_BYTES = 1 * TB  # smaller folders are left out of the chart
@@ -104,8 +104,8 @@ class NasPage(QWidget):
         self.table.setTextElideMode(Qt.ElideRight)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
+        auto_width(self.table, 1, 2)
         for col in (1, 2):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
             self.table.horizontalHeaderItem(col).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         side = QWidget()
         side.setFixedWidth(360)
