@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
@@ -123,6 +124,77 @@ class TapePrompt(QDialog):
         return normalize_tape_id(self.edit.text())
 
 
+class RawOnlyDialog(QDialog):
+    """Pick the folders of one source where the deletion removes only raw files."""
+
+    def __init__(self, source: str, dirs: list[str], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.source = source
+        self.setWindowTitle("只删 raw 的文件夹")
+        self.setMinimumSize(520, 320)
+        self.list = QListWidget()
+        for d in dirs:
+            self.list.addItem(d)
+
+        add = QPushButton("添加…")
+        add.clicked.connect(self._add)
+        remove = QPushButton("移除")
+        remove.setProperty("flat", True)
+        remove.clicked.connect(lambda: [self.list.takeItem(self.list.row(i)) for i in self.list.selectedItems()])
+        ok = QPushButton("确定")
+        ok.setProperty("primary", True)
+        ok.setDefault(True)
+        ok.clicked.connect(self.accept)
+        cancel = QPushButton("取消")
+        cancel.clicked.connect(self.reject)
+
+        buttons = QHBoxLayout()
+        buttons.addWidget(add)
+        buttons.addWidget(remove)
+        buttons.addStretch()
+        buttons.addWidget(cancel)
+        buttons.addWidget(ok)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(10)
+        layout.addWidget(label(source, "hint"))
+        layout.addWidget(self.list, 1)
+        layout.addLayout(buttons)
+
+    def _add(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "选择文件夹", self.source)
+        if not folder:
+            return
+        rel = relative_inside(self.source, folder)
+        if rel is None:
+            QMessageBox.warning(self, self.windowTitle(), f"请选择 {self.source} 里面的文件夹。")
+            return
+        if not self.list.findItems(rel, Qt.MatchFixedString):  # case-insensitive, like Windows paths
+            self.list.addItem(rel)
+
+    def dirs(self) -> list[str]:
+        return [self.list.item(i).text() for i in range(self.list.count())]
+
+
+def relative_inside(source: str, folder: str) -> str | None:
+    r"""folder relative to source ("." for source itself), or None when it is not inside source."""
+    try:
+        rel = os.path.relpath(os.path.normpath(folder), os.path.normpath(source))
+    except ValueError:  # another drive
+        return None
+    if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+        return None
+    return rel
+
+
+def delete_text(job: dict) -> str:
+    """Text of the queue's delete cell."""
+    if not job["delete_source"]:
+        return ""
+    dirs = db.raw_only_dirs(job)
+    return f"删除 · {len(dirs)} 处只删 raw" if dirs else "删除"
+
+
 class BackupPage(QWidget):
     jobs_changed = Signal()
     busy_changed = Signal(bool)
@@ -215,19 +287,23 @@ class BackupPage(QWidget):
         self.remove_button = QPushButton("移除")
         self.remove_button.setProperty("flat", True)
         self.remove_button.clicked.connect(self.remove_selected)
+        self.scope_button = QPushButton("删除范围…")
+        self.scope_button.setProperty("flat", True)
+        self.scope_button.clicked.connect(self.edit_scope)
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["名称", "源文件夹", "大小", "状态", "备份后删除源数据"])
         setup_table(self.table)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(COL_SOURCE, QHeaderView.Stretch)
-        for col, width in ((COL_NAME, 120), (COL_SIZE, 86), (COL_STATUS, 150), (COL_DELETE, 132)):
+        for col, width in ((COL_NAME, 120), (COL_SIZE, 86), (COL_STATUS, 150), (COL_DELETE, 160)):
             header.setSectionResizeMode(col, QHeaderView.Fixed)
             self.table.setColumnWidth(col, width)
         self.table.horizontalHeaderItem(COL_DELETE).setToolTip(
             "勾选后，这个文件夹备份完成并在磁带上核对无误，就把 NAS 上已备份的文件删除，并清空它的回收站。"
         )
         self.table.itemChanged.connect(self._item_changed)
+        self.table.itemSelectionChanged.connect(self._update_scope_button)
 
         self.queue_hint = label("", "hint")
         self.queue_hint.setWordWrap(True)
@@ -236,6 +312,7 @@ class BackupPage(QWidget):
         head = QHBoxLayout()
         head.addWidget(label("待备份", "title"))
         head.addStretch()
+        head.addWidget(self.scope_button)
         head.addWidget(self.remove_button)
         head.addWidget(self.add_button)
         layout.addLayout(head)
@@ -398,7 +475,7 @@ class BackupPage(QWidget):
             source.setToolTip(job["source_path"])
             size = QTableWidgetItem(format_bytes(job["total_bytes"]) if job["scanned"] else "—")
             size.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            delete = QTableWidgetItem("删除" if job["delete_source"] else "")
+            delete = QTableWidgetItem(delete_text(job))
             delete.setCheckState(Qt.Checked if job["delete_source"] else Qt.Unchecked)
             flags = Qt.ItemIsSelectable | Qt.ItemIsEnabled
             # Not changeable during a run, and a finished job only stays here because it is ticked.
@@ -406,9 +483,11 @@ class BackupPage(QWidget):
                 flags |= Qt.ItemIsUserCheckable
             delete.setFlags(flags)
             target = recycle_path(job["source_path"], self.cfg.nas_recycle_dir)
+            dirs = db.raw_only_dirs(job)
             delete.setToolTip(
                 f"备份完成并在磁带上核对后，删除 {job['source_path']} 里已备份的文件"
                 + (f"，并清空 {target}" if target else "") + "。"
+                + ("\n只删 raw：" + "、".join(dirs) if dirs else "")
             )
             for col, item in ((COL_NAME, name), (COL_SOURCE, source), (COL_SIZE, size),
                               (COL_STATUS, status_item("wait", "")), (COL_DELETE, delete)):
@@ -418,6 +497,7 @@ class BackupPage(QWidget):
         self._loading = False
         self._update_status_column(None)
         self._update_idle_text()
+        self._update_scope_button()
 
     def _selected_job_id(self) -> int | None:
         row = self.table.currentRow()
@@ -436,9 +516,34 @@ class BackupPage(QWidget):
             con.close()
         self._jobs[job_id]["delete_source"] = int(checked)
         self._loading = True
-        item.setText("删除" if checked else "")
+        item.setText(delete_text(self._jobs[job_id]))
         self._loading = False
         self._update_idle_text()
+        self._update_scope_button()
+
+    def _scope_job(self) -> dict | None:
+        """The selected job, if its deletion scope can be changed now."""
+        job = self._jobs.get(self._selected_job_id())
+        if self._running or not job or not job["delete_source"] or job["source_deleted_at"]:
+            return None
+        return job
+
+    def _update_scope_button(self) -> None:
+        self.scope_button.setEnabled(self._scope_job() is not None)
+
+    def edit_scope(self) -> None:
+        job = self._scope_job()
+        if job is None:
+            return
+        dlg = RawOnlyDialog(job["source_path"], db.raw_only_dirs(job), self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        con = db.connect(self.cfg.db_path)
+        try:
+            db.set_raw_only_dirs(con, job["id"], dlg.dirs())
+        finally:
+            con.close()
+        self._load_queue()
 
     def _update_status_column(self, snap: dict | None) -> None:
         for row in range(self.table.rowCount()):
@@ -678,6 +783,9 @@ class BackupPage(QWidget):
         lines = []
         for job in targets:
             lines.append(f"• {job['source_path']}")
+            dirs = db.raw_only_dirs(job)
+            if dirs:
+                lines.append("   只删 raw：" + "、".join(dirs))
             recycle = recycle_path(job["source_path"], self.cfg.nas_recycle_dir)
             if recycle:
                 lines.append(f"   回收站 {recycle}（整个清空）")

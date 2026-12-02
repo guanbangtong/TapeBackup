@@ -53,6 +53,7 @@ from .copier import (
     TarWriter,
     copy_file,
     format_bytes,
+    is_private_folder,
     list_tar,
     long_path,
     prune_empty_dirs,
@@ -502,6 +503,9 @@ class Engine:
                         if entry.is_symlink() or entry.is_junction():
                             continue
                         if entry.is_dir(follow_symlinks=False):
+                            if not rel_dir and is_private_folder(source, entry.name):
+                                self.log(f"跳过个人隐私文件夹：{rel}")
+                                continue
                             stack.append(rel)
                             continue
                         st = entry.stat(follow_symlinks=False)
@@ -1073,7 +1077,9 @@ class Engine:
             p.phase_total = p.phase_done = 0
             p.current_file = ""
         self.log(f"{owner}：核对 NAS 上的文件与备份记录 ...")
-        candidates, kept = source_cleanup.plan_deletion(con, owner, source, self._stop.is_set)
+        candidates, kept, protected = source_cleanup.plan_deletion(
+            con, owner, source, self._stop.is_set, db.raw_only_dirs(job)
+        )
         problems = self._recheck_on_tape(owner, candidates)
         if problems:
             raise EngineError(
@@ -1110,6 +1116,8 @@ class Engine:
         row = con.execute("SELECT deleted_files, deleted_bytes FROM jobs WHERE id=?", (job_id,)).fetchone()
         deleted, deleted_bytes = row["deleted_files"], row["deleted_bytes"]
         text = f"{owner}：已删除 NAS 源数据 {deleted} 个文件，{format_bytes(deleted_bytes)}"
+        if protected:
+            text += f"；按设置保留 {protected} 个非 raw 文件"
         if kept:
             text += f"；{len(kept)} 个文件不在磁带上或已改动，保留在 {source}"
         self.log(text)

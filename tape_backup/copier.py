@@ -322,6 +322,17 @@ def remove_quietly(path: str) -> None:
         pass
 
 
+def is_private_folder(source: str, name: str) -> bool:
+    r"""True for the private folder the NAS gives each person at the top of their folder: X:\LiHua\LiHua_1.
+
+    Other accounts cannot open it (Windows reports a network error, WinError 59, the same code as a
+    real network failure), so it is left out of backups and never deleted. Only meaningful for a
+    folder directly inside `source`.
+    """
+    base = os.path.basename(os.path.normpath(source))
+    return bool(base) and name.lower() == f"{base}_1".lower()
+
+
 def prune_empty_dirs(root: str) -> None:
     """Delete empty directories under root, and root itself if it ends up empty.
 

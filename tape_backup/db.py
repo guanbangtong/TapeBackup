@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     source_deleted_at TEXT,                       -- set when that deletion has been done
     deleted_files     INTEGER NOT NULL DEFAULT 0,
     deleted_bytes     INTEGER NOT NULL DEFAULT 0,
-    kept_files        INTEGER NOT NULL DEFAULT 0  -- files left on the NAS because they are not (or no longer) on tape
+    kept_files        INTEGER NOT NULL DEFAULT 0, -- files left on the NAS because they are not (or no longer) on tape
+    raw_only_dirs     TEXT NOT NULL DEFAULT ''    -- folders (relative, one per line) where only raw files are deleted
 );
 
 CREATE TABLE IF NOT EXISTS batches (
@@ -91,6 +92,7 @@ ADDED_COLUMNS = (
     ("jobs", "deleted_files", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "deleted_bytes", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "kept_files", "INTEGER NOT NULL DEFAULT 0"),
+    ("jobs", "raw_only_dirs", "TEXT NOT NULL DEFAULT ''"),
 )
 
 
@@ -129,6 +131,24 @@ def set_delete_source(con: sqlite3.Connection, job_id: int, delete_source: bool)
     """Switch 'delete the NAS source after backup' for a job whose source has not been deleted yet."""
     con.execute(
         "UPDATE jobs SET delete_source=? WHERE id=? AND source_deleted_at IS NULL", (int(delete_source), job_id)
+    )
+    con.commit()
+
+
+def raw_only_dirs(job: sqlite3.Row | dict) -> list[str]:
+    """The folders of a job where the deletion removes only raw files; empty = delete everything backed up."""
+    return [line for line in (job["raw_only_dirs"] or "").split("\n") if line]
+
+
+def set_raw_only_dirs(con: sqlite3.Connection, job_id: int, dirs: list[str]) -> None:
+    """Set those folders (relative to the source; "." = all of it) for a job whose source is not deleted yet."""
+    unique: dict[str, str] = {}  # Windows folder names ignore case: keep the first spelling
+    for d in dirs:
+        d = os.path.normpath(d).strip("\\/") or "."
+        unique.setdefault(d.lower(), d)
+    clean = sorted(unique.values(), key=str.lower)
+    con.execute(
+        "UPDATE jobs SET raw_only_dirs=? WHERE id=? AND source_deleted_at IS NULL", ("\n".join(clean), job_id)
     )
     con.commit()
 
@@ -233,6 +253,22 @@ def failed_files(con: sqlite3.Connection, job_id: int) -> list[sqlite3.Row]:
         "SELECT rel_path, size, error FROM files WHERE job_id=? AND status='FAILED' ORDER BY rel_path",
         (job_id,),
     ).fetchall()
+
+
+def ignore_failed_files(con: sqlite3.Connection, job_id: int) -> int:
+    """Drop the FAILED records of a finished job (files the user has decided not to back up). Returns how many."""
+    with con:
+        cur = con.execute(
+            "DELETE FROM files WHERE job_id=? AND status='FAILED' "
+            "AND EXISTS (SELECT 1 FROM jobs WHERE id=? AND status='DONE')",
+            (job_id, job_id),
+        )
+        con.execute(
+            "UPDATE jobs SET failed_files=(SELECT COUNT(*) FROM files WHERE job_id=:j AND status='FAILED') "
+            "WHERE id=:j",
+            {"j": job_id},
+        )
+    return cur.rowcount
 
 
 def owner_usage(con: sqlite3.Connection) -> list[sqlite3.Row]:

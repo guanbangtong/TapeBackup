@@ -60,9 +60,11 @@ def status_cell(job: sqlite3.Row) -> tuple[str, str]:
 def source_cell(job: sqlite3.Row) -> tuple[str, str, str]:
     """(kind, text, tooltip) for the NAS source column; kind is '' for an empty cell."""
     if job["source_deleted_at"]:
+        dirs = db.raw_only_dirs(job)
         tip = (f"删除了 {job['deleted_files']} 个文件，{format_bytes(job['deleted_bytes'])}；"
                f"保留 {job['kept_files']} 个（备份后新增或改动过）\n"
-               f"{job['source_deleted_at']}")
+               + ("只删 raw：" + "、".join(dirs) + "\n" if dirs else "")
+               + f"{job['source_deleted_at']}")
         return "ok", "已删除", tip
     if job["delete_source"] == 1:
         return "warn", "待删除", ""
@@ -102,7 +104,7 @@ class RecordsPage(QWidget):
         self.table.setSortingEnabled(True)
         header = self.table.horizontalHeader()
         for col in range(len(HEADERS) - 1):
-            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)#自动调整列宽
         header.setSectionResizeMode(len(HEADERS) - 1, QHeaderView.Interactive)
         header.setStretchLastSection(True)  # source folder takes the rest, never below 160 px
         self.table.setColumnWidth(len(HEADERS) - 1, 160)
@@ -341,14 +343,34 @@ class RecordsPage(QWidget):
         fh.setSectionResizeMode(2, QHeaderView.Stretch)
         close = QPushButton("关闭")
         close.clicked.connect(dlg.accept)
+        ignore = QPushButton("忽略")
+        ignore.setProperty("flat", True)
+        ignore.setEnabled(job["status"] == "DONE" and bool(rows))
+        ignore.clicked.connect(lambda: self._ignore_failed(job, len(rows), dlg))
         note = label(f"共 {len(rows)} 个文件没有备份成功（读取失败）。这些文件不在磁带上。", "hint")
+        buttons = QHBoxLayout()
+        buttons.addWidget(ignore)
+        buttons.addStretch()
+        buttons.addWidget(close)
         layout = QVBoxLayout(dlg)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(12)
         layout.addWidget(note)
         layout.addWidget(table, 1)
-        layout.addWidget(close, 0, Qt.AlignRight)
+        layout.addLayout(buttons)
         return dlg
+
+    def _ignore_failed(self, job: sqlite3.Row, count: int, dlg: QDialog) -> None:
+        answer = QMessageBox.question(
+            dlg, "忽略失败的文件",
+            f"删除这 {count} 条失败记录，{job['owner']} 的这次备份显示为“完成”。\n这些文件仍然不在磁带上。",
+        )
+        if answer != QMessageBox.Yes:
+            return
+        db.ignore_failed_files(self._connect(), job["id"])
+        dlg.accept()
+        self.refresh()
+        self.records_changed.emit()
 
     def show_failed(self) -> None:
         job = self.selected_job()

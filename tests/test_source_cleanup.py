@@ -735,6 +735,7 @@ def test_connect_migrates_old_schema_without_losing_records(tmp_path):
             "deleted_files": 0,
             "deleted_bytes": 0,
             "kept_files": 0,
+            "raw_only_dirs": "",
         },
         "batches": {"tar_written": None},
         "files": {"written": None},

@@ -5,6 +5,9 @@ Rules:
     path, not just the same name) has the same relative path, the same size and the same
     modification time (within 2 seconds). Anything else stays: files added or changed after the
     backup, files whose backup failed, links.
+  * In the folders the user chose for "raw only", only raw files are deleted; everything else there
+    stays. Outside them all backed-up files are deleted.
+  * The person's private folder (<source>\\<name>_1) is never entered.
   * Each file is checked again immediately before it is removed, including that the folder it is
     in still really lies inside the source (not swapped for a link to somewhere else).
   * Links (symbolic links, junctions) are never followed and never removed.
@@ -28,7 +31,7 @@ import stat
 from dataclasses import dataclass
 from typing import Callable
 
-from .copier import Stopped, long_path, prune_empty_dirs
+from .copier import Stopped, is_private_folder, long_path, prune_empty_dirs
 
 MTIME_TOLERANCE = 2.0  # seconds; file systems round modification times differently
 
@@ -107,13 +110,30 @@ def is_link(path: str) -> bool:
         return False
 
 
+def in_folders(rel_path: str, folders: list[str]) -> bool:
+    """rel_path lies inside one of the folders (relative to the source; "." is the whole source)."""
+    rel = rel_path.lower()
+    for folder in folders:
+        folder = os.path.normpath(folder).strip("\\/").lower()
+        if folder in ("", ".") or rel.startswith(folder + os.sep):
+            return True
+    return False
+
+
 def plan_deletion(
     con: sqlite3.Connection,
     owner: str,
     source: str,
     should_stop: Callable[[], bool] = lambda: False,
-) -> tuple[list[Candidate], list[tuple[str, str]]]:
-    """Walk the source and sort its files into (deletable, [(path, why it stays)])."""
+    raw_only_dirs: list[str] | None = None,
+) -> tuple[list[Candidate], list[tuple[str, str]], int]:
+    """Walk the source and sort its files into (deletable, [(path, why it stays)], files kept by raw_only_dirs).
+
+    The last count is separate from the list because it can be thousands of files the user chose to
+    keep, not problems to look at.
+    """
+    raw_only_dirs = raw_only_dirs or []
+    protected = 0
     records: dict[str, list[sqlite3.Row]] = {}
     for row in con.execute(
         "SELECT f.rel_path, f.size, f.mtime, f.kind, f.tape_id, f.tar_name, f.batch_id, j.source_path "
@@ -147,6 +167,8 @@ def plan_deletion(
                         kept.append((rel, "是链接，未备份"))
                         continue
                     if entry.is_dir(follow_symlinks=False):
+                        if not rel_dir and is_private_folder(source, entry.name):
+                            continue
                         stack.append(rel)
                         continue
                     st = entry.stat(follow_symlinks=False)
@@ -158,11 +180,14 @@ def plan_deletion(
                 if match is None:
                     kept.append((rel, "备份后改动过，磁带上不是这个版本" if known else "不在磁带上（备份后新增，或备份失败）"))
                     continue
+                if match["kind"] != "raw" and in_folders(rel, raw_only_dirs):
+                    protected += 1
+                    continue
                 candidates.append(Candidate(rel, st.st_size, st.st_mtime, match["kind"], match["tape_id"],
                                             match["tar_name"], match["batch_id"]))
     candidates.sort(key=lambda c: c.rel_path.lower())
     kept.sort(key=lambda item: item[0].lower())
-    return candidates, kept
+    return candidates, kept, protected
 
 
 def delete_files(
