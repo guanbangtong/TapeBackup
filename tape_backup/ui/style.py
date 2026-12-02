@@ -121,6 +121,17 @@ QCheckBox::indicator {{ width: 15px; height: 15px; border: 1px solid #9CA3AF; bo
 QCheckBox::indicator:hover {{ border-color: {PRIMARY}; }}
 QCheckBox::indicator:checked {{ border-color: {PRIMARY}; background: {PRIMARY}; image: url(%CHECK%); }}
 
+/* folder trees (restore page, raw-only folders): same frame and tick boxes as tables and check boxes */
+QTreeView {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px; outline: none;
+    selection-background-color: {PRIMARY_SOFT}; selection-color: {TEXT}; }}
+QTreeView::item {{ padding: 3px 2px; }}
+QTreeView::item:selected {{ background: {PRIMARY_SOFT}; color: {TEXT}; }}
+QTreeView::indicator {{ width: 15px; height: 15px; border: 1px solid #9CA3AF; border-radius: 3px;
+    background: {SURFACE}; }}
+QTreeView::indicator:hover {{ border-color: {PRIMARY}; }}
+QTreeView::indicator:checked {{ border-color: {PRIMARY}; background: {PRIMARY}; image: url(%CHECK%); }}
+QTreeView::indicator:indeterminate {{ border-color: {PRIMARY}; background: {PRIMARY_SOFT}; }}
+
 /* tables: no grid, a hairline between rows, a quiet header */
 QTableWidget, QTableView {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px;
     gridline-color: transparent; selection-background-color: {PRIMARY_SOFT}; selection-color: {TEXT}; outline: none; }}

@@ -56,7 +56,6 @@ class BackupPage(QueueMixin, ProgressMixin, QWidget):
         self._running = False
         self._current_job: int | None = None
         self._jobs: dict[int, dict] = {}       # job id -> row, as last loaded into the queue table
-        self._loading = False                  # the table is being filled: ignore its change signals
         self._samples: deque[tuple[float, int]] = deque()
         self._sample_job: int | None = None
         self._started_at = 0.0

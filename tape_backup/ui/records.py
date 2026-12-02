@@ -59,15 +59,17 @@ def status_cell(job: sqlite3.Row) -> tuple[str, str]:
 
 def source_cell(job: sqlite3.Row) -> tuple[str, str, str]:
     """(kind, text, tooltip) for the NAS source column; kind is '' for an empty cell."""
+    dirs = db.raw_only_dirs(job)
+    scope = f" · {len(dirs)} 处只删 raw" if dirs else ""
+    scope_tip = "只删 raw：" + "、".join(dirs) if dirs else ""
     if job["source_deleted_at"]:
-        dirs = db.raw_only_dirs(job)
         tip = (f"删除了 {job['deleted_files']} 个文件，{format_bytes(job['deleted_bytes'])}；"
                f"保留 {job['kept_files']} 个（备份后新增或改动过）\n"
-               + ("只删 raw：" + "、".join(dirs) + "\n" if dirs else "")
+               + (scope_tip + "\n" if dirs else "")
                + f"{job['source_deleted_at']}")
-        return "ok", "已删除", tip
+        return "ok", "已删除" + scope, tip
     if job["delete_source"] == 1:
-        return "warn", "待删除", ""
+        return "warn", "待删除" + scope, scope_tip
     return "", "", ""
 
 

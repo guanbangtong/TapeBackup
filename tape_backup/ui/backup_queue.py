@@ -7,6 +7,7 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -29,12 +30,38 @@ from .backup_dialogs import TITLE, RawOnlyDialog
 COL_NAME, COL_SOURCE, COL_SIZE, COL_STATUS, COL_DELETE = range(5)
 
 
-def delete_text(job: dict) -> str:
-    """Text of the queue's delete cell."""
+def scope_text(job: dict) -> str:
+    """What the delete cell says next to its tick: how much of the source will be deleted."""
     if not job["delete_source"]:
         return ""
     dirs = db.raw_only_dirs(job)
-    return f"删除 · {len(dirs)} 处只删 raw" if dirs else "删除"
+    return f"{len(dirs)} 处只删 raw" if dirs else "全部"
+
+
+class DeleteCell(QWidget):
+    """Queue cell: tick to delete the source after the backup; the text next to it opens the folders
+    where only raw files are deleted."""
+
+    def __init__(self, job: dict, can_tick: bool, can_scope: bool) -> None:
+        super().__init__()
+        self.check = QCheckBox()
+        self.check.setChecked(bool(job["delete_source"]))
+        self.check.setEnabled(can_tick)
+        self.scope = QPushButton(scope_text(job))
+        self.scope.setProperty("flat", True)
+        self.scope.setCursor(Qt.PointingHandCursor)
+        self.scope.setEnabled(can_scope)
+        self.scope.setVisible(bool(job["delete_source"]))
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 0, 4, 0)
+        layout.setSpacing(4)
+        layout.addWidget(self.check)
+        layout.addWidget(self.scope)
+        layout.addStretch()
+
+    def show_job(self, job: dict) -> None:
+        self.scope.setText(scope_text(job))
+        self.scope.setVisible(bool(job["delete_source"]))
 
 
 class QueueMixin:
@@ -46,9 +73,6 @@ class QueueMixin:
         self.remove_button = QPushButton("移除")
         self.remove_button.setProperty("flat", True)
         self.remove_button.clicked.connect(self.remove_selected)
-        self.scope_button = QPushButton("删除范围…")
-        self.scope_button.setProperty("flat", True)
-        self.scope_button.clicked.connect(self.edit_scope)
 
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(["名称", "源文件夹", "大小", "状态", "备份后删除源数据"])
@@ -61,8 +85,6 @@ class QueueMixin:
         self.table.horizontalHeaderItem(COL_DELETE).setToolTip(
             "勾选后，这个文件夹备份完成并在磁带上核对无误，就把 NAS 上已备份的文件删除，并清空它的回收站。"
         )
-        self.table.itemChanged.connect(self._item_changed)
-        self.table.itemSelectionChanged.connect(self._update_scope_button)
 
         self.queue_hint = label("", "hint")
         self.queue_hint.setWordWrap(True)
@@ -71,7 +93,6 @@ class QueueMixin:
         head = QHBoxLayout()
         head.addWidget(label("待备份", "title"))
         head.addStretch()
-        head.addWidget(self.scope_button)
         head.addWidget(self.remove_button)
         head.addWidget(self.add_button)
         layout.addLayout(head)
@@ -92,7 +113,6 @@ class QueueMixin:
         self._jobs = {job["id"]: job for job in jobs}
         selected = self._selected_job_id()
 
-        self._loading = True
         self.table.setRowCount(len(jobs))
         for row, job in enumerate(jobs):
             name = QTableWidgetItem(job["owner"])
@@ -101,72 +121,55 @@ class QueueMixin:
             source.setToolTip(job["source_path"])
             size = QTableWidgetItem(format_bytes(job["total_bytes"]) if job["scanned"] else "—")
             size.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            delete = QTableWidgetItem(delete_text(job))
-            delete.setCheckState(Qt.Checked if job["delete_source"] else Qt.Unchecked)
-            flags = Qt.ItemIsSelectable | Qt.ItemIsEnabled
-            # Not changeable during a run, and a finished job only stays here because it is ticked.
-            if not self._running and job["status"] != "DONE":
-                flags |= Qt.ItemIsUserCheckable
-            delete.setFlags(flags)
+            for col, item in ((COL_NAME, name), (COL_SOURCE, source), (COL_SIZE, size),
+                              (COL_STATUS, status_item("wait", "")), (COL_DELETE, QTableWidgetItem())):
+                self.table.setItem(row, col, item)
+            # Not changeable during a run; a finished job only stays here because it is ticked.
+            cell = DeleteCell(job, can_tick=not self._running and job["status"] != "DONE",
+                              can_scope=not self._running and not job["source_deleted_at"])
+            cell.check.toggled.connect(lambda checked, job_id=job["id"]: self._delete_toggled(job_id, checked))
+            cell.scope.clicked.connect(lambda _=False, job_id=job["id"]: self.edit_scope(job_id))
             target = recycle_path(job["source_path"], self.cfg.nas_recycle_dir)
             dirs = db.raw_only_dirs(job)
-            delete.setToolTip(
+            cell.setToolTip(
                 f"备份完成并在磁带上核对后，删除 {job['source_path']} 里已备份的文件"
                 + (f"，并清空 {target}" if target else "") + "。"
                 + ("\n只删 raw：" + "、".join(dirs) if dirs else "")
             )
-            for col, item in ((COL_NAME, name), (COL_SOURCE, source), (COL_SIZE, size),
-                              (COL_STATUS, status_item("wait", "")), (COL_DELETE, delete)):
-                self.table.setItem(row, col, item)
+            self.table.setCellWidget(row, COL_DELETE, cell)
             if job["id"] == selected:
                 self.table.selectRow(row)
-        self._loading = False
         self._update_status_column(None)
         self._update_idle_text()
-        self._update_scope_button()
 
     def _selected_job_id(self) -> int | None:
         row = self.table.currentRow()
         item = self.table.item(row, COL_NAME) if row >= 0 else None
         return item.data(Qt.UserRole) if item else None
 
-    def _item_changed(self, item: QTableWidgetItem) -> None:
-        if self._loading or item.column() != COL_DELETE:
-            return
-        job_id = self.table.item(item.row(), COL_NAME).data(Qt.UserRole)
-        checked = item.checkState() == Qt.Checked
+    def _delete_toggled(self, job_id: int, checked: bool) -> None:
         con = db.connect(self.cfg.db_path)
         try:
             db.set_delete_source(con, job_id, checked)
         finally:
             con.close()
-        self._jobs[job_id]["delete_source"] = int(checked)
-        self._loading = True
-        item.setText(delete_text(self._jobs[job_id]))
-        self._loading = False
+        job = self._jobs[job_id]
+        job["delete_source"] = int(checked)
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, COL_NAME).data(Qt.UserRole) == job_id:
+                self.table.cellWidget(row, COL_DELETE).show_job(job)
         self._update_idle_text()
-        self._update_scope_button()
 
-    def _scope_job(self) -> dict | None:
-        """The selected job, if its deletion scope can be changed now."""
-        job = self._jobs.get(self._selected_job_id())
-        if self._running or not job or not job["delete_source"] or job["source_deleted_at"]:
-            return None
-        return job
-
-    def _update_scope_button(self) -> None:
-        self.scope_button.setEnabled(self._scope_job() is not None)
-
-    def edit_scope(self) -> None:
-        job = self._scope_job()
-        if job is None:
+    def edit_scope(self, job_id: int) -> None:
+        job = self._jobs.get(job_id)
+        if self._running or job is None or not job["delete_source"] or job["source_deleted_at"]:
             return
         dlg = RawOnlyDialog(job["source_path"], db.raw_only_dirs(job), self)
         if dlg.exec() != QDialog.Accepted:
             return
         con = db.connect(self.cfg.db_path)
         try:
-            db.set_raw_only_dirs(con, job["id"], dlg.dirs())
+            db.set_raw_only_dirs(con, job_id, dlg.dirs())
         finally:
             con.close()
         self._load_queue()
@@ -189,10 +192,8 @@ class QueueMixin:
                 kind, text = "wait", "等待"
             item = self.table.item(row, COL_STATUS)
             if item.text() != f"●  {text}":
-                self._loading = True
                 item.setText(f"●  {text}")
                 item.setForeground(QColor(STATUS_COLORS[kind]))
-                self._loading = False
 
     def _update_idle_text(self) -> None:
         jobs = list(self._jobs.values())

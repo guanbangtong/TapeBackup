@@ -10,9 +10,9 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import pytest
 
 from tape_backup.core import db, source_cleanup as cleanup
-from tape_backup.ui.backup_dialogs import relative_inside
-from tape_backup.ui.backup_queue import delete_text
-from tape_backup.ui.records import status_cell
+from tape_backup.ui.backup_dialogs import RawOnlyDialog
+from tape_backup.ui.backup_queue import COL_DELETE, scope_text
+from tape_backup.ui.records import source_cell, status_cell
 from test_engine import Env, files_under
 
 
@@ -188,19 +188,84 @@ def test_ignore_failed_refuses_unfinished_job(env):
         con.close()
 
 
-# ---------------------------------------------------------------- 界面小函数
+# ---------------------------------------------------------------- 界面
 
-def test_relative_inside(tmp_path):
+@pytest.fixture(scope="module")
+def qapp():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+def test_scope_text():
+    assert scope_text({"delete_source": 0, "raw_only_dirs": "a"}) == ""
+    assert scope_text({"delete_source": 1, "raw_only_dirs": ""}) == "全部"
+    assert scope_text({"delete_source": 1, "raw_only_dirs": "a\nb"}) == "2 处只删 raw"
+
+
+def items_by_rel(dlg):
+    out, stack = {}, [dlg.root]
+    while stack:
+        item = stack.pop()
+        out[item.data(0, 256)] = item  # Qt.UserRole
+        stack.extend(item.child(i) for i in range(item.childCount()))
+    return out
+
+
+def test_folder_tree_lists_one_level_and_ticks_several(qapp, tmp_path):
+    from PySide6.QtCore import Qt
     src = tmp_path / "Owner"
-    assert relative_inside(str(src), str(src / "a" / "b")) == os.path.join("a", "b")
-    assert relative_inside(str(src), str(src)) == "."
-    assert relative_inside(str(src), str(tmp_path / "Owner2")) is None
-    assert relative_inside(str(src), str(tmp_path)) is None
-    other = "D:\\x" if str(tmp_path)[0].upper() != "D" else "C:\\x"
-    assert relative_inside(str(src), other) is None
+    for d in ("raw_data/2025", "Analysis", "Owner_1/secret", "sub/Owner_1"):
+        (src / d).mkdir(parents=True)
+    (src / "notes.txt").write_text("x")
+    dlg = RawOnlyDialog(str(src), [])
+    top = [dlg.root.child(i).text(0) for i in range(dlg.root.childCount())]
+    assert top == ["Analysis", "raw_data", "sub"]          # 文件不列；顶层隐私文件夹不列；按名字排序
+    raw = next(dlg.root.child(i) for i in range(dlg.root.childCount()) if dlg.root.child(i).text(0) == "raw_data")
+    assert raw.childCount() == 0                             # 展开前不读下一层
+    raw.setExpanded(True)
+    assert [raw.child(i).text(0) for i in range(raw.childCount())] == ["2025"]
+    raw.child(0).setCheckState(0, Qt.Checked)
+    items_by_rel(dlg)["Analysis"].setCheckState(0, Qt.Checked)
+    assert dlg.dirs() == ["Analysis", os.path.join("raw_data", "2025")]
+    dlg.root.setCheckState(0, Qt.Checked)
+    assert "." in dlg.dirs()
 
 
-def test_delete_text():
-    assert delete_text({"delete_source": 0, "raw_only_dirs": "a"}) == ""
-    assert delete_text({"delete_source": 1, "raw_only_dirs": ""}) == "删除"
-    assert delete_text({"delete_source": 1, "raw_only_dirs": "a\nb"}) == "删除 · 2 处只删 raw"
+def test_folder_tree_shows_saved_choices_even_if_gone(qapp, tmp_path):
+    src = tmp_path / "Owner"
+    (src / "a" / "b").mkdir(parents=True)
+    dlg = RawOnlyDialog(str(src), ["A\\B", "gone"])           # 大小写不同；已不存在的也要显示出来
+    assert sorted(dlg.dirs(), key=str.lower) == sorted([os.path.join("a", "b"), "gone"], key=str.lower)
+    by_rel = items_by_rel(dlg)
+    assert os.path.join("a", "b") in by_rel and "gone" in by_rel
+    assert len([r for r in by_rel if r.lower() == "a"]) == 1  # 没有重复的 a
+
+
+def test_queue_cell_ticks_and_shows_scope(qapp, env):
+    from tape_backup.ui.backup import BackupPage
+    source = env.make_source("Owner", {"a.raw": b"1"})
+    job_id = queue(env, source, ["raw_data"])
+    page = BackupPage(env.cfg)
+    cell = page.table.cellWidget(0, COL_DELETE)
+    assert cell.check.isChecked() and cell.check.isEnabled()
+    assert cell.scope.text() == "1 处只删 raw" and not cell.scope.isHidden()
+    cell.check.setChecked(False)
+    assert env.one("SELECT delete_source FROM jobs WHERE id=?", job_id)["delete_source"] == 0
+    assert cell.scope.isHidden()
+    cell.check.setChecked(True)
+    assert cell.scope.text() == "1 处只删 raw" and not cell.scope.isHidden()
+    page._running = True
+    page.edit_scope(job_id)   # 运行中不打开对话框，什么也不改
+    assert db.raw_only_dirs(env.one("SELECT * FROM jobs WHERE id=?", job_id)) == ["raw_data"]
+    page._running = False
+    page.close()
+
+
+def test_records_column_shows_scope():
+    base = {"source_deleted_at": None, "delete_source": 1, "raw_only_dirs": "a\nb",
+            "deleted_files": 0, "deleted_bytes": 0, "kept_files": 0}
+    assert source_cell(base)[:2] == ("warn", "待删除 · 2 处只删 raw")
+    assert source_cell({**base, "raw_only_dirs": ""})[:2] == ("warn", "待删除")
+    done = {**base, "source_deleted_at": "2026-12-02 10:00:00", "deleted_files": 3}
+    kind, text, tip = source_cell(done)
+    assert (kind, text) == ("ok", "已删除 · 2 处只删 raw") and "只删 raw：a、b" in tip
