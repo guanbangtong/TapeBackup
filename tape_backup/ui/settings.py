@@ -20,9 +20,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .config import Config
-from .source_cleanup import valid_folder_name
-from .ui_style import card, label, page_margins, set_prop
+from ..core.config import Config
+from ..core.source_cleanup import valid_folder_name
+from .style import card, label, page_margins, set_prop
 
 COLUMN_WIDTH = 760   # the form never gets wider than this
 LABEL_WIDTH = 230    # fixed label column so all fields line up

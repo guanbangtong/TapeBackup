@@ -25,10 +25,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .config import Config
-from .copier import format_bytes
-from .ui_style import label, page_margins, set_prop
-from .restore import Restorer, plan_tapes
+from ..core.config import Config
+from ..core.copier import format_bytes
+from .style import label, page_margins, set_prop
+from ..core.restore import Restorer, plan_tapes
 
 PROGRESS_STEPS = 1000  # byte counts exceed 32 bits, so the bar works on a fixed integer range
 

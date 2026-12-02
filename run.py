@@ -2,7 +2,7 @@
 
 import sys
 
-from tape_backup.app import main
+from tape_backup.ui.app import main
 
 if __name__ == "__main__":
     sys.exit(main())

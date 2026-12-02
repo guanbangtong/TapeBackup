@@ -9,16 +9,16 @@ from PySide6.QtCore import QLockFile
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QTabWidget
 
-from . import db
-from .config import Config
+from ..core import db
+from ..core.config import Config
 from .icon import app_icon
-from .ui_backup import BackupPage
-from .ui_records import RecordsPage
-from .ui_restore_page import RestorePage
-from .ui_search import SearchPage
-from .ui_settings import SettingsDialog, SettingsPage
-from .ui_nas import StatsTabs
-from .ui_style import apply_theme
+from .backup import BackupPage
+from .records import RecordsPage
+from .restore_page import RestorePage
+from .search import SearchPage
+from .settings import SettingsDialog, SettingsPage
+from .nas import StatsTabs
+from .style import apply_theme
 
 APP_TITLE = "磁带备份"
 

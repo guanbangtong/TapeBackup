@@ -23,10 +23,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import db
-from .config import Config
-from .copier import format_bytes
-from .ui_style import auto_width, bulk_update, label, page_margins, setup_table
+from ..core import db
+from ..core.config import Config
+from ..core.copier import format_bytes
+from .style import auto_width, bulk_update, label, page_margins, setup_table
 
 LIMIT = 2000
 TYPING_PAUSE_MS = 300  # search this long after the last keystroke
@@ -300,7 +300,7 @@ class SearchPage(QWidget):
         rows = self.selected_rows()
         if not rows:
             return
-        from .ui_restore import RestoreDialog
+        from .restore_dialog import RestoreDialog
 
         RestoreDialog(self.cfg, rows, self).exec()
 

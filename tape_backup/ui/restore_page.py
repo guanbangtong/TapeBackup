@@ -20,11 +20,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import db
-from .config import Config
-from .copier import format_bytes
-from .ui_search import ALL, filter_box
-from .ui_style import label, page_margins
+from ..core import db
+from ..core.config import Config
+from ..core.copier import format_bytes
+from .search import ALL, filter_box
+from .style import label, page_margins
 
 HEADERS = ["文件夹", "大小", "文件数", "磁带"]
 PICK_NAME = ""
@@ -267,6 +267,6 @@ class RestorePage(QWidget):
         files = self.selected_files()
         if not files:
             return
-        from .ui_restore import RestoreDialog
+        from .restore_dialog import RestoreDialog
 
         RestoreDialog(self.cfg, files, self).exec()

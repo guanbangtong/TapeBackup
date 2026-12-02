@@ -20,10 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import db
-from .config import Config
-from .copier import format_bytes
-from .ui_style import auto_width, bulk_update, label, page_margins, setup_table, status_item
+from ..core import db
+from ..core.config import Config
+from ..core.copier import format_bytes
+from .style import auto_width, bulk_update, label, page_margins, setup_table, status_item
 
 HEADERS = ["日期", "名称", "磁带号", "大小", "文件数", "批次", "状态", "NAS 源数据", "源文件夹"]
 LEGACY_COLUMNS = {"date", "tape_id", "owner", "size_tb"}
@@ -379,7 +379,7 @@ class RecordsPage(QWidget):
         job = self.selected_job()
         if not job:
             return
-        from .ui_restore import RestoreDialog
+        from .restore_dialog import RestoreDialog
 
         rows = db.files_of_job(self._connect(), job["id"])
         RestoreDialog(self.cfg, rows, self).exec()

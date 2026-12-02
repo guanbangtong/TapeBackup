@@ -37,12 +37,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import db
-from .config import Config
-from .copier import format_bytes
-from .engine import Engine, normalize_tape_id, read_tape_marker, valid_owner_name
-from .source_cleanup import recycle_path
-from .ui_style import STATUS_COLORS, card, label, page_margins, set_prop, setup_table, status_item
+from ..core import db
+from ..core.config import Config
+from ..core.copier import format_bytes
+from ..core.engine import Engine, normalize_tape_id, read_tape_marker, valid_owner_name
+from ..core.source_cleanup import recycle_path
+from .style import STATUS_COLORS, card, label, page_margins, set_prop, setup_table, status_item
 
 TITLE = "磁带备份"
 BAR_RANGE = 1000

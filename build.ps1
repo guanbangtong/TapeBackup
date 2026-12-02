@@ -10,10 +10,10 @@ if (-not (Test-Path -LiteralPath $Python)) {
     & $Python -m pip install --quiet -r requirements.txt
 }
 
-# The exe icon is drawn by the same code as the window icon (tape_backup\icon.py).
+# The exe icon is drawn by the same code as the window icon (tape_backup\ui\icon.py).
 New-Item -ItemType Directory -Force -Path build | Out-Null
 $Icon = Join-Path $PSScriptRoot "build\TapeBackup.ico"
-& $Python -m tape_backup.icon $Icon
+& $Python -m tape_backup.ui.icon $Icon
 if ($LASTEXITCODE -ne 0) { throw "Icon generation failed with exit code $LASTEXITCODE" }
 
 & $Python -m PyInstaller `

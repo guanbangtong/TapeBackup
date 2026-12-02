@@ -26,12 +26,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .config import Config
-from .copier import format_bytes
-from .nas_usage import RESULT_FILE, FolderUsage, NasScan, load_result, normalize_root, save_result
-from .ui_records import NumItem, make_table
-from .ui_stats import StatsPage, UsageChart, chart_image, share_text
-from .ui_style import SURFACE, auto_width, bulk_update, card, label, page_margins, set_prop
+from ..core.config import Config
+from ..core.copier import format_bytes
+from ..core.nas_usage import RESULT_FILE, FolderUsage, NasScan, load_result, normalize_root, save_result
+from .records import NumItem, make_table
+from .stats import StatsPage, UsageChart, chart_image, share_text
+from .style import SURFACE, auto_width, bulk_update, card, label, page_margins, set_prop
 
 TB = 1024 ** 4
 CHART_MIN_BYTES = 1 * TB  # smaller folders are left out of the chart

@@ -11,9 +11,9 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from tape_backup import ui_nas
-from tape_backup.config import Config
-from tape_backup.nas_usage import NasScan, normalize_root, top_folders
+from tape_backup.ui import nas as ui_nas
+from tape_backup.core.config import Config
+from tape_backup.core.nas_usage import NasScan, normalize_root, top_folders
 
 
 def write(path, size: int) -> None:
@@ -76,7 +76,7 @@ def test_one_big_person_is_measured_by_several_threads(tmp_path, monkeypatch):
         write(root / "BigUser" / f"run{i}" / "data.raw", 1000)
     write(root / "Small" / "x.raw", 10)
     import threading
-    from tape_backup import nas_usage
+    from tape_backup.core import nas_usage
 
     seen: dict[str, set[int]] = {}
     real_scandir = os.scandir

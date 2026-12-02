@@ -9,9 +9,9 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 import pytest
 
-from tape_backup import db, source_cleanup as cleanup
-from tape_backup.ui_backup import delete_text, relative_inside
-from tape_backup.ui_records import status_cell
+from tape_backup.core import db, source_cleanup as cleanup
+from tape_backup.ui.backup import delete_text, relative_inside
+from tape_backup.ui.records import status_cell
 from test_engine import Env, files_under
 
 

@@ -11,10 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from tape_backup import db, restore
-from tape_backup.config import Config
-from tape_backup.engine import Engine, raw_media_path, tar_media_path
-from tape_backup.restore import Restorer, plan_tapes
+from tape_backup.core import db, restore
+from tape_backup.core.config import Config
+from tape_backup.core.engine import Engine, raw_media_path, tar_media_path
+from tape_backup.core.restore import Restorer, plan_tapes
 
 OWNER = "LiHua"
 
@@ -427,7 +427,7 @@ def test_restore_goes_through_staging_and_leaves_it_empty(world):
 
 
 def test_folder_restore_lands_under_the_backed_up_folder_name(world):
-    from tape_backup.ui_restore_page import build_tree, restore_rows
+    from tape_backup.ui.restore_page import build_tree, restore_rows
 
     con = db.connect(world.cfg.db_path)
     try:
@@ -479,7 +479,7 @@ def test_refuses_when_the_staging_disk_is_too_small(world, monkeypatch):
 
 
 def test_backup_and_restore_never_use_the_drive_at_the_same_time(world):
-    from tape_backup.engine import TAPE_DRIVE
+    from tape_backup.core.engine import TAPE_DRIVE
 
     with TAPE_DRIVE:  # as if a backup were running
         result, message = restore_all(world)[1]

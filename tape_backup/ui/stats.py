@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import db
-from .config import Config
-from .copier import format_bytes
-from .ui_records import NumItem, make_table
-from .ui_style import BORDER, auto_width, bulk_update, MUTED, NUMBER_FONT, PRIMARY, PRIMARY_SOFT, SURFACE, TEXT, UI_FONT, card, label, page_margins
+from ..core import db
+from ..core.config import Config
+from ..core.copier import format_bytes
+from .records import NumItem, make_table
+from .style import BORDER, auto_width, bulk_update, MUTED, NUMBER_FONT, PRIMARY, PRIMARY_SOFT, SURFACE, TEXT, UI_FONT, card, label, page_margins
 
 EMPTY = "还没有备份记录"
 

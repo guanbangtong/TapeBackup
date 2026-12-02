@@ -15,8 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tape_backup import db, engine as eng, source_cleanup as cleanup
-from tape_backup.engine import Engine, raw_media_path, tar_media_path
+from tape_backup.core import db, engine as eng, source_cleanup as cleanup
+from tape_backup.core.engine import Engine, raw_media_path, tar_media_path
 from test_engine import Env, Crash, files_under, read, write
 
 

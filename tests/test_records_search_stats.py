@@ -14,8 +14,9 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from tape_backup import db, ui_records, ui_search, ui_stats
-from tape_backup.config import Config
+from tape_backup.core import db
+from tape_backup.ui import records as ui_records, search as ui_search, stats as ui_stats
+from tape_backup.core.config import Config
 
 
 STAMP = "2026-01-01 12:00:00"

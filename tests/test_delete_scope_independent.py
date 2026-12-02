@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tape_backup import db
+from tape_backup.core import db
 from test_engine import Env, files_under, read, write
 
 

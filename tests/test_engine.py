@@ -3,7 +3,7 @@
 Every test works in pytest's tmp_path: folders stand in for the NAS, the staging disk,
 the tape drive (plus a "shelf" of ejected tapes) and the data dir. Small disks are
 simulated through Engine(disk_free=...); crashes are simulated by raising an exception
-that is neither Stopped nor EngineError from a patched name inside tape_backup.engine.
+that is neither Stopped nor EngineError from a patched name inside tape_backup.core.engine.
 
 Tests marked xfail(strict=True) document suspected bugs in the core: they assert the
 behaviour a backup program should have and currently fail.
@@ -26,11 +26,11 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tape_backup import copier, db  # noqa: E402
-from tape_backup import engine as eng  # noqa: E402
-from tape_backup.config import Config  # noqa: E402
-from tape_backup.copier import CopyError, Stopped, TarWriter, copy_file, hash_file, long_path, with_retry  # noqa: E402
-from tape_backup.engine import (  # noqa: E402
+from tape_backup.core import copier, db  # noqa: E402
+from tape_backup.core import engine as eng  # noqa: E402
+from tape_backup.core.config import Config  # noqa: E402
+from tape_backup.core.copier import CopyError, Stopped, TarWriter, copy_file, hash_file, long_path, with_retry  # noqa: E402
+from tape_backup.core.engine import (  # noqa: E402
     Engine,
     raw_media_path,
     read_tape_marker,

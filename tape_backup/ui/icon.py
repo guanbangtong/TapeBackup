@@ -1,6 +1,6 @@
 """The application icon, drawn in code so the window icon and the exe icon come from one place.
 
-    python -m tape_backup.icon <out.ico>     writes a multi-size .ico (build.ps1 uses this for the exe)
+    python -m tape_backup.ui.icon <out.ico>     writes a multi-size .ico (build.ps1 uses this for the exe)
 
 The design is a tape cartridge on a 256 x 256 grid. Small sizes (taskbar, title bar) get a
 simplified drawing, because thin details turn into blur at 16 pixels.

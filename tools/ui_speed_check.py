@@ -19,8 +19,8 @@ os.environ.pop("QT_QPA_PLATFORM", None)  # never offscreen
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from tape_backup import db  # noqa: E402
-from tape_backup.config import Config  # noqa: E402
+from tape_backup.core import db  # noqa: E402
+from tape_backup.core.config import Config  # noqa: E402
 
 # Upper scale agreed with the user (2026-12): at most 2000 backup records, 1 s for the records page.
 JOBS = 2000
@@ -74,9 +74,9 @@ def main() -> int:
     if app.platformName() == "offscreen":
         print("必须在真实窗口里计时，不能用 offscreen。", file=sys.stderr)
         return 2
-    from tape_backup.ui_records import RecordsPage
-    from tape_backup.ui_search import SearchPage
-    from tape_backup.ui_stats import StatsPage
+    from tape_backup.ui.records import RecordsPage
+    from tape_backup.ui.search import SearchPage
+    from tape_backup.ui.stats import StatsPage
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg = Config(staging_root=os.path.join(tmp, "s"), tape_root=os.path.join(tmp, "t"),
