@@ -18,9 +18,11 @@
 
 ## 结构
 
-- 核心模块不许引用界面模块，规则在 `pyproject.toml` 的 import-linter 里。
-- 会删除用户数据的规则只在 `source_cleanup.py`；所有删除都经过 `plan_deletion()`。
-- 表格自动列宽只能用 `ui_style.auto_width()`，填表放进 `ui_style.bulk_update()`（ruff 禁用了直接用 `ResizeToContents`）。
+- `tape_backup/core/`：备份引擎、数据库、删除、取回；`tape_backup/ui/`：窗口和页面。core 不许引用 ui（import-linter）。
+- 每个程序文件不超过 500 行（`check_fast.py` 检查），超了按功能拆。
+- 引擎按阶段拆成几个混入类（`engine_scan/stage/tape/delete.py`），合成 `engine.Engine`；测试要替换的函数（`copier.copy_file`、`media.file_size` 等）都通过模块调用，替换才会生效。
+- 会删除用户数据的规则只在 `core/source_cleanup.py`；所有删除都经过 `plan_deletion()`。
+- 表格自动列宽只能用 `ui.style.auto_width()`，填表放进 `ui.style.bulk_update()`（ruff 禁用了直接用 `ResizeToContents`）。
 
 ## 只能靠判断的要求
 

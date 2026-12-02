@@ -18,6 +18,18 @@ CHECKS = [
     ("import-linter", "lint-imports", []),
 ]
 
+MAX_LINES = 500  # per program file (tests are not limited)
+
+
+def long_files() -> list[str]:
+    """Program files over MAX_LINES: smaller files keep each change local and easy to read in full."""
+    out = []
+    for path in sorted((ROOT / "tape_backup").rglob("*.py")):
+        n = len(path.read_text(encoding="utf-8").splitlines())
+        if n > MAX_LINES:
+            out.append(f"{path.relative_to(ROOT)}：{n} 行")
+    return out
+
 
 def find_tool(name: str) -> str | None:
     # hook 运行时 PATH 里可能没有当前环境的 Scripts 目录，所以先在本解释器旁边找
@@ -42,6 +54,9 @@ def main() -> int:
                            text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
             failed.append(f"[{label}] 未通过：\n{r.stdout}{r.stderr}".rstrip())
+    too_long = long_files()
+    if too_long:
+        failed.append(f"[文件行数] 超过 {MAX_LINES} 行，请按功能拆成几个文件：\n" + "\n".join(too_long))
     if failed:
         print("\n\n".join(failed), file=sys.stderr)
         print("\n修根本原因；不要用临时写法、忽略注释或改规则来绕过检查。", file=sys.stderr)

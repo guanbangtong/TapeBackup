@@ -27,7 +27,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tape_backup.core import copier, db  # noqa: E402
-from tape_backup.core import engine as eng  # noqa: E402
+from tape_backup.core import engine as eng, media  # noqa: E402
 from tape_backup.core.config import Config  # noqa: E402
 from tape_backup.core.copier import CopyError, Stopped, TarWriter, copy_file, hash_file, long_path, with_retry  # noqa: E402
 from tape_backup.core.engine import (  # noqa: E402
@@ -268,12 +268,12 @@ def swap_to(env: Env, *ids, calls: list | None = None):
 
 def patch_copy(monkeypatch, hook):
     """Replace engine.copy_file with hook(real, src, dst, kw)."""
-    real = eng.copy_file
+    real = copier.copy_file
 
     def wrapper(src, dst, **kw):
         return hook(real, src, dst, kw)
 
-    monkeypatch.setattr(eng, "copy_file", wrapper)
+    monkeypatch.setattr(copier, "copy_file", wrapper)
 
 
 @pytest.fixture
@@ -517,7 +517,7 @@ def _crash_tar_build(env, monkeypatch):
                 raise Crash("during tar build")
             return super().add(src, arcname, **kw)
 
-    monkeypatch.setattr(eng, "TarWriter", CrashingTar)
+    monkeypatch.setattr(copier, "TarWriter", CrashingTar)
 
 
 def _crash_before_tape(env, monkeypatch):
@@ -697,7 +697,7 @@ def test_safety_verify_reports_wrong_size(env, monkeypatch):
     spec = mixed_spec()
     env.make_source("Dan", spec)
     env.add_job("Dan")
-    real_size = eng._size
+    real_size = media.file_size
 
     def fake_size(path):
         s = real_size(path)
@@ -705,7 +705,7 @@ def test_safety_verify_reports_wrong_size(env, monkeypatch):
             return s + 1
         return s
 
-    monkeypatch.setattr(eng, "_size", fake_size)
+    monkeypatch.setattr(media, "file_size", fake_size)
     assert env.run("T1")[0] == "error"
     _assert_batch_kept_on_staging(env, spec, "Dan")
     monkeypatch.undo()
@@ -763,7 +763,7 @@ def test_stop_mid_copy(env, monkeypatch, phase):
     env.make_source("Eve", spec)
     job_id = env.add_job("Eve")
     env.cfg.threads = 2
-    monkeypatch.setattr(eng, "TAPE_CHUNK", 4096)  # many chunks per file on the way to tape
+    monkeypatch.setattr(copier, "TAPE_CHUNK", 4096)  # many chunks per file on the way to tape
 
     e = env.engine()
     real_add = e.progress.add
@@ -1048,7 +1048,7 @@ def test_marker_write_fails(env, monkeypatch):
     def boom(root, tape_id):
         raise PermissionError(13, "write protected")
 
-    monkeypatch.setattr(eng, "write_tape_marker", boom)
+    monkeypatch.setattr(media, "write_tape_marker", boom)
     status, message = env.run("T1")
     assert status == "error" and "写保护" in message
     monkeypatch.undo()
@@ -1124,7 +1124,7 @@ def test_source_folder_disappears_mid_run(env, monkeypatch, when):
                     os.rename(src, gone)
                 return out
 
-        monkeypatch.setattr(eng, "TarWriter", VanishingTar)
+        monkeypatch.setattr(copier, "TarWriter", VanishingTar)
 
     status, message = env.run("T1")
     assert status == "error" and "源文件夹无法访问" in message
@@ -1802,7 +1802,7 @@ def test_stop_while_overwriting_then_abandon(env, monkeypatch):
 
     write(env.src("Tom", "a.raw"), blob("a", 300_000, "v2"))
     job2 = env.add_job("Tom")
-    monkeypatch.setattr(eng, "TAPE_CHUNK", 4096)
+    monkeypatch.setattr(copier, "TAPE_CHUNK", 4096)
     e = env.engine()
     real_add = e.progress.add
 

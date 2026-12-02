@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tape_backup.core import db, engine as eng, source_cleanup as cleanup
+from tape_backup.core import copier, db, engine as eng, engine_delete, media, source_cleanup as cleanup
 from tape_backup.core.engine import Engine, raw_media_path, tar_media_path
 from test_engine import Env, Crash, files_under, read, write
 
@@ -137,14 +137,14 @@ def test_unarchived_or_changed_file_is_kept(env, change):
 
 def test_actual_failed_backup_file_is_kept(env, monkeypatch):
     source = Path(env.make_source("Owner", {"a.raw": b"failed", "b.raw": b"safe"}))
-    original = eng.copy_file
+    original = copier.copy_file
 
     def fail_one(src, dest, *args, **kwargs):
         if Path(src).name == "a.raw":
             raise eng.CopyError("src", str(src), "模拟源文件读取失败")
         return original(src, dest, *args, **kwargs)
 
-    monkeypatch.setattr(eng, "copy_file", fail_one)
+    monkeypatch.setattr(copier, "copy_file", fail_one)
     job_id = enqueue(env, source, True)
     assert env.run()[0] == "done"
     assert env.file_row("a.raw", job_id)["status"] == "FAILED"
@@ -202,7 +202,7 @@ def test_absent_matching_tape_currently_uses_records(env, absence):
     else:
         (env.drive / "TAPE_ID_T1.txt").unlink()
         if absence == "marker":
-            eng.write_tape_marker(str(env.drive), "OTHER")
+            media.write_tape_marker(str(env.drive), "OTHER")
     assert env.run()[0] == "done"
     assert not source.exists()
     assert_counts(env, job_id, 2, 16, 0)
@@ -226,7 +226,7 @@ def test_delete_delay_uses_bounded_monotonic_wait(env, monkeypatch, future):
         clock["elapsed"] += seconds
         assert clock["elapsed"] <= 3.01, "系统时间异常导致无界等待"
 
-    monkeypatch.setattr(eng, "time", SimpleNamespace(time=lambda: wall,
+    monkeypatch.setattr(engine_delete, "time", SimpleNamespace(time=lambda: wall,
                          monotonic=lambda: 100 + clock["elapsed"], sleep=sleep))
     assert engine.run("T1")[0] == "done"
     assert 2 <= clock["elapsed"] <= 3.01
@@ -247,7 +247,7 @@ def test_stop_during_wait_then_delete_before_new_jobs(env, monkeypatch):
         engine.stop()
 
     with monkeypatch.context() as patch:
-        patch.setattr(eng, "time", SimpleNamespace(time=time.time, monotonic=lambda: 100.0, sleep=sleep))
+        patch.setattr(engine_delete, "time", SimpleNamespace(time=time.time, monotonic=lambda: 100.0, sleep=sleep))
         assert engine.run("T1")[0] == "stopped"
     assert snapshots[0]["phase"] == "delete" and snapshots[0]["phase_unit"] == "seconds"
     assert len(files_under(source)) == 2

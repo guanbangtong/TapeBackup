@@ -47,13 +47,13 @@ from typing import Callable, Iterable, Mapping
 from . import db
 from .config import Config
 from .copier import TAPE_CHUNK, CopyError, HashMismatch, Stopped, copy_file, format_bytes, long_path, remove_quietly
-from .engine import (
-    TAPE_DRIVE,
-    _overlaps,
-    _real,
+from .engine_base import TAPE_DRIVE
+from .media import (
     normalize_tape_id,
+    overlaps,
     raw_media_path,
     read_tape_marker,
+    real_path,
     tar_media_path,
     tar_member_name,
 )
@@ -212,16 +212,16 @@ class Restorer:
         """Refuse destinations where restored files could be deleted or mixed up with the program's own files."""
         if not self.dest_dir.strip():
             raise RestoreError("请先选择要保存到的文件夹。")
-        dest = _real(self.dest_dir)
+        dest = real_path(self.dest_dir)
         for name, other in (("中转文件夹", self.staging_dir), ("磁带", self.cfg.tape_root), ("记录存放目录", self.cfg.data_dir)):
-            if _overlaps(dest, _real(other)):
+            if overlaps(dest, real_path(other)):
                 raise RestoreError(f"不能取回到 {self.dest_dir}：它和{name}（{other}）重叠。请换一个文件夹。")
         # The top folders the files land in must not be (inside) a backup source that is still to be deleted.
-        tops = {_real(os.path.join(self.dest_dir, f["restore_as"].split(os.sep)[0])) for f in self.files}
+        tops = {real_path(os.path.join(self.dest_dir, f["restore_as"].split(os.sep)[0])) for f in self.files}
         with closing(db.connect(self.cfg.db_path)) as con:
             doomed = db.sources_to_delete(con)
         for source in doomed:
-            if any(_overlaps(top, _real(source)) for top in tops):
+            if any(overlaps(top, real_path(source)) for top in tops):
                 raise RestoreError(
                     f"不能取回到 {self.dest_dir}：{source} 正在等待“备份后删除”，取回到这里的文件会被一起删掉。"
                     "请换一个文件夹。"

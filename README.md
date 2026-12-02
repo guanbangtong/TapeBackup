@@ -104,16 +104,22 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 ```
 tape_backup/
-  engine.py          备份流程：扫描、分批、中转、写磁带、核对、清理、断点续跑
-  copier.py          边拷贝边计算 SHA-256、tar 打包
-  db.py              SQLite 表结构和查询
-  restore.py         从磁带取回
-  source_cleanup.py  备份后删除 NAS 源数据
-  nas_usage.py       统计 NAS 每个文件夹的大小
-  config.py          设置读写
-  app.py             主窗口
-  ui_*.py            各个页面
+  core/                不涉及界面（不许引用 ui/）
+    engine.py          备份主流程：逐个任务运行、断点续跑
+    engine_scan.py     扫描源文件夹、分批
+    engine_stage.py    暂存到中转盘、tar 打包
+    engine_tape.py     写磁带、核对、清理、换磁带
+    engine_delete.py   备份后删除 NAS 源数据的流程
+    source_cleanup.py  哪些文件可以删（所有删除都经过这里）
+    copier.py          边拷贝边计算 SHA-256
+    media.py           磁带上的目录结构、磁带号标记
+    db.py              SQLite 表结构和查询
+    restore.py         从磁带取回
+    nas_usage.py       统计 NAS 每个文件夹的大小
+    config.py          设置读写
+  ui/                  主窗口和各个页面
 tests/               自动测试
+tools/               自动检查（check_fast.py）和界面速度检查
 legacy/              早期的 PowerShell 备份脚本（已被本软件取代）
 build.ps1            打包脚本
 ```
