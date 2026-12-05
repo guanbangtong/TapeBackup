@@ -105,8 +105,6 @@ class NasPage(QWidget):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         auto_width(self.table, 1, 2)
-        for col in (1, 2):
-            self.table.horizontalHeaderItem(col).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         side = QWidget()
         side.setFixedWidth(360)
         side_layout = QVBoxLayout(side)

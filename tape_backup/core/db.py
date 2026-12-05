@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     deleted_files     INTEGER NOT NULL DEFAULT 0,
     deleted_bytes     INTEGER NOT NULL DEFAULT 0,
     kept_files        INTEGER NOT NULL DEFAULT 0, -- files left on the NAS because they are not (or no longer) on tape
-    raw_only_dirs     TEXT NOT NULL DEFAULT ''    -- folders (relative, one per line) where only raw files are deleted
+    raw_only_dirs     TEXT NOT NULL DEFAULT '',   -- folders (relative, one per line) where only raw files are deleted
+    from_scan         INTEGER NOT NULL DEFAULT 0  -- 1 = old backup whose size comes from scanning its tape (tape_scan.py)
 );
 
 CREATE TABLE IF NOT EXISTS batches (
@@ -93,6 +94,7 @@ ADDED_COLUMNS = (
     ("jobs", "deleted_bytes", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "kept_files", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "raw_only_dirs", "TEXT NOT NULL DEFAULT ''"),
+    ("jobs", "from_scan", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 

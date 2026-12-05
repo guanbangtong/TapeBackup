@@ -1614,6 +1614,43 @@ def test_copy_file_write_error_mid_copy(tmp_path, monkeypatch):
     assert not exists(tmp_path / "dst.bin") and sum(got) == 0 and got
 
 
+def test_copy_file_timing_shows_the_slow_side(tmp_path, monkeypatch):
+    class SlowRead(_FlakyFile):
+        def readinto(self, b):
+            time.sleep(0.05)
+            return super().readinto(b)
+
+    def fake_open(path, mode="r", *args, **kw):
+        f = builtins.open(path, mode, *args, **kw)
+        return SlowRead(f) if "slow.bin" in str(path) else f
+
+    monkeypatch.setattr(copier, "open", fake_open, raising=False)
+    write(tmp_path / "slow.bin", blob("s", 3 * 4096))
+    timing: dict[str, float] = {}
+    for name in ("d1", "d2"):  # two files add up
+        copy_file(str(tmp_path / "slow.bin"), str(tmp_path / name), chunk=4096, timing=timing)
+    assert timing["read"] >= 2 * 4 * 0.05 * 0.9          # 3 chunks + the empty read at the end, twice
+    assert timing["write"] < timing["read"] / 4
+    assert timing["total"] >= timing["read"] + timing["hash"] + timing["write"]
+
+
+def test_tape_write_time_is_logged(env, monkeypatch):
+    real_copy = copier.copy_file
+    overlap_to_tape: list[bool] = []
+
+    def spy(src, dst, **kw):
+        if dst.startswith(str(env.drive)):
+            overlap_to_tape.append(kw.get("overlap", False))
+        return real_copy(src, dst, **kw)
+
+    monkeypatch.setattr(copier, "copy_file", spy)
+    env.make_source("Tim", mixed_spec())
+    env.add_job("Tim")
+    assert env.run("T1")[0] == "done"
+    assert overlap_to_tape and all(overlap_to_tape)  # the staging disk is read while the tape is written
+    assert any("批写磁带用时" in line and "读中转盘" in line and "等数据" in line for line in env.logs)
+
+
 def test_tarwriter_rollback(tmp_path, monkeypatch):
     good1, good2, shrink, stopme = blob("g1", 7_000), blob("g2", 0), blob("sh", 50_000), blob("st", 50_000)
     write(tmp_path / "g1", good1)

@@ -28,6 +28,7 @@ from .style import label, page_margins
 
 HEADERS = ["文件夹", "大小", "文件数", "磁带"]
 PICK_NAME = ""
+OLD_BACKUPS = "旧记录"  # top folder for backups whose NAS folder was never recorded (found by scanning a tape)
 
 
 class Folder:
@@ -70,7 +71,7 @@ def build_tree(rows: list[tuple]) -> list[Folder]:
         path = rel_path.rpartition(os.sep)[0]
         folder = folders.get((key, path))
         if folder is None:
-            node = roots.get(key) or roots.setdefault(key, Folder(source))
+            node = roots.get(key) or roots.setdefault(key, Folder(source or OLD_BACKUPS))
             for part in path.split(os.sep) if path else ():
                 node = node.children.get(part) or node.children.setdefault(part, Folder(part))
             folder = folders[key, path] = node
@@ -89,7 +90,7 @@ def restore_rows(con: sqlite3.Connection, folders: list[Folder]) -> list[dict]:
     rows = []
     for row in db.files_by_id(con, [i for folder in folders for i in folder.all_ids()]):
         f = dict(row)
-        top = os.path.basename(f["source_path"].rstrip("\\/")) or "data"
+        top = os.path.basename(f["source_path"].rstrip("\\/")) or f["owner"]  # old backups: NAS folder unknown
         f["restore_as"] = os.path.join(top, f["rel_path"])
         rows.append(f)
     return rows

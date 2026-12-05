@@ -24,6 +24,7 @@ from ..core import db
 from ..core.config import Config
 from ..core.copier import format_bytes
 from .style import auto_width, bulk_update, label, page_margins, setup_table, status_item
+from .tape_scan_dialog import TapeScanDialog
 
 HEADERS = ["日期", "名称", "磁带号", "大小", "文件数", "批次", "状态", "NAS 源数据", "源文件夹"]
 LEGACY_COLUMNS = {"date", "tape_id", "owner", "size_tb"}
@@ -101,6 +102,7 @@ class RecordsPage(QWidget):
         self.db_path = ""
         self.jobs: list[sqlite3.Row] = []
         self.tape_count = 0
+        self.scan_window: TapeScanDialog | None = None
 
         self.table = make_table(HEADERS)
         self.table.setSortingEnabled(True)
@@ -110,8 +112,6 @@ class RecordsPage(QWidget):
         header.setStretchLastSection(True)  # source folder takes the rest, never below 160 px
         self.table.setColumnWidth(len(HEADERS) - 1, 160)
         header.setMinimumSectionSize(60)
-        for col in (3, 4, 5):  # numeric columns: header aligned with the right-aligned figures
-            self.table.horizontalHeaderItem(col).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
         self.tape_table = make_table(["磁带号", "已写入", "最近使用"])
         self.tape_table.setSortingEnabled(True)
@@ -119,7 +119,6 @@ class RecordsPage(QWidget):
         tape_header.setStretchLastSection(False)
         tape_header.setSectionResizeMode(0, QHeaderView.Stretch)
         auto_width(self.tape_table, 1, 2)
-        self.tape_table.horizontalHeaderItem(1).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
         self.find = QLineEdit()
         self.find.setPlaceholderText("查找名称、磁带号或文件夹")
@@ -128,6 +127,7 @@ class RecordsPage(QWidget):
 
         self.refresh_button = QPushButton("刷新")
         self.import_button = QPushButton("导入旧记录…")
+        self.scan_button = QPushButton("扫描磁带…")
         self.export_button = QPushButton("导出 CSV…")
         self.failed_button = QPushButton("查看失败的文件")
         self.restore_button = QPushButton("取回整个备份…")
@@ -143,7 +143,7 @@ class RecordsPage(QWidget):
         top.addStretch(1)
         top.addWidget(self.find)
         top.addSpacing(4)
-        for b in (self.refresh_button, self.import_button, self.export_button, self.failed_button, self.restore_button):
+        for b in (self.refresh_button, self.import_button, self.scan_button, self.export_button, self.failed_button, self.restore_button):
             top.addWidget(b)
 
         side = QWidget()
@@ -166,6 +166,7 @@ class RecordsPage(QWidget):
 
         self.refresh_button.clicked.connect(self.refresh)
         self.import_button.clicked.connect(lambda: self.import_legacy())
+        self.scan_button.clicked.connect(self.scan_tape)
         self.export_button.clicked.connect(lambda: self.export_csv())
         self.failed_button.clicked.connect(self.show_failed)
         self.restore_button.clicked.connect(self.restore)
@@ -200,13 +201,14 @@ class RecordsPage(QWidget):
             t.setRowCount(len(self.jobs))
             for i, j in enumerate(self.jobs):
                 stamp = (j["finished_at"] or j["created_at"])[:16]  # no seconds
-                files = "—" if j["legacy"] else str(j["done_files"])
+                no_list = j["legacy"] and not j["done_files"]  # an old record without a file list
+                files = "—" if no_list else str(j["done_files"])
                 cells = [
                     QTableWidgetItem(stamp),
                     QTableWidgetItem(j["owner"]),
                     QTableWidgetItem(j["tapes"] or ""),
                     NumItem(format_bytes(j["done_bytes"]), j["done_bytes"]),
-                    NumItem(files, -1 if j["legacy"] else j["done_files"]),
+                    NumItem(files, -1 if no_list else j["done_files"]),
                     NumItem(str(j["batch_count"]), j["batch_count"]),
                     status_item(*status_cell(j)),
                     QTableWidgetItem(),
@@ -275,7 +277,7 @@ class RecordsPage(QWidget):
     def _selection_changed(self) -> None:
         job = self.selected_job()
         self.failed_button.setEnabled(bool(job and job["failed_files"] > 0))
-        self.restore_button.setEnabled(bool(job and not job["legacy"] and job["done_files"] > 0))
+        self.restore_button.setEnabled(bool(job and job["done_files"] > 0))
 
     # ------------------------------------------------------------ actions
 
@@ -300,6 +302,25 @@ class RecordsPage(QWidget):
         self.records_changed.emit()
         return True
 
+    def scan_tape(self) -> None:
+        """Open the scan window without blocking: the other pages stay usable during a scan."""
+        if self.scan_window is None:
+            self.scan_window = TapeScanDialog(self.cfg, self)
+            self.scan_window.scan_done.connect(self._scan_done)
+        window = self.scan_window
+        if not window.is_running():
+            window.detect()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+
+    def is_scanning(self) -> bool:
+        return self.scan_window is not None and self.scan_window.is_running()
+
+    def _scan_done(self) -> None:
+        self.refresh()
+        self.records_changed.emit()
+
     def export_csv(self, path: str | None = None) -> bool:
         jobs = self.visible_jobs()  # what the find box shows; everything when it is empty
         if not jobs:
@@ -316,7 +337,7 @@ class RecordsPage(QWidget):
                 for j in jobs:
                     w.writerow([
                         j["finished_at"] or j["created_at"], j["owner"], j["tapes"] or "", j["done_bytes"],
-                        "" if j["legacy"] else j["done_files"], j["batch_count"], status_text(j), source_text(j), j["source_path"],
+                        "" if j["legacy"] and not j["done_files"] else j["done_files"], j["batch_count"], status_text(j), source_text(j), j["source_path"],
                     ])
         except OSError as e:
             QMessageBox.warning(self, "导出", f"无法写入文件：\n{e}")

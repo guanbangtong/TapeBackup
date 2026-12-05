@@ -234,8 +234,6 @@ class StatsPage(QWidget):
         header.setSectionResizeMode(0, QHeaderView.Interactive)
         self.table.setColumnWidth(0, 130)  # long names are shortened; the full name is in the tooltip
         auto_width(self.table, 1, 2)
-        for col in (1, 2):
-            self.table.horizontalHeaderItem(col).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         side = QWidget()
         side.setFixedWidth(440)
         side_layout = QVBoxLayout(side)

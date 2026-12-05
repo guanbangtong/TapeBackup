@@ -12,6 +12,8 @@ import tarfile
 import time
 from typing import Callable
 
+from . import readahead
+
 CHUNK = 4 * 1024 * 1024
 TAPE_CHUNK = 8 * 1024 * 1024
 TAR_BLOCK = 512
@@ -77,6 +79,8 @@ def copy_file(
     on_bytes: OnBytes = _ignore,
     chunk: int = CHUNK,
     expect_sha: str | None = None,
+    timing: dict[str, float] | None = None,
+    overlap: bool = False,
 ) -> tuple[int, str]:
     """Copy src to dst, returning (bytes copied, sha256 hex) computed from the data as it was read.
 
@@ -85,8 +89,19 @@ def copy_file(
     file, and a file that already exists at dst is replaced only by a complete new one.
     On any failure or stop the .part file is removed and the progress already reported
     through on_bytes is taken back.
+
+    With overlap, src is read and hashed in a background thread while dst is being written
+    (readahead.py); without it, reading, hashing and writing take turns.
+
+    If timing is given, the seconds spent reading src, hashing, and writing dst (flushing and
+    closing included) are added to its "read", "hash" and "write" entries, the seconds the writing
+    waited for data to "wait", and the whole call to "total"; failed attempts count too.
+    Taking turns, "wait" is reading plus hashing; with overlap, it is small unless reading is the slow side.
     """
-    digest = hashlib.sha256()
+    clock = time.perf_counter
+    started = clock()
+    spent = {"read": 0.0, "hash": 0.0, "write": 0.0, "wait": 0.0}
+    source: readahead.InTurn | readahead.ReadAhead | None = None
     copied = 0
     tmp = dst + PART_SUFFIX
     created = False
@@ -106,28 +121,34 @@ def copy_file(
                 raise CopyError("dst", dst, e) from e
             created = True
             with fdst:
-                buf = bytearray(chunk)
-                view = memoryview(buf)
-                while True:
-                    if should_stop():
-                        raise Stopped()
-                    try:
-                        n = fsrc.readinto(buf)
-                    except OSError as e:
-                        raise CopyError("src", src, e) from e
-                    if not n:
-                        break
-                    try:
-                        fdst.write(view[:n])
-                    except OSError as e:
-                        raise CopyError("dst", dst, e) from e
-                    digest.update(view[:n])
-                    copied += n
-                    on_bytes(n)
+                source = (readahead.ReadAhead if overlap else readahead.InTurn)(fsrc, chunk)
+                with source:
+                    chunks = iter(source)
+                    while True:
+                        if should_stop():
+                            raise Stopped()
+                        t0 = clock()
+                        try:
+                            view = next(chunks, None)
+                        except OSError as e:
+                            raise CopyError("src", src, e) from e
+                        t1 = clock()
+                        spent["wait"] += t1 - t0
+                        if view is None:
+                            break
+                        try:
+                            fdst.write(view)
+                        except OSError as e:
+                            raise CopyError("dst", dst, e) from e
+                        spent["write"] += clock() - t1
+                        copied += len(view)
+                        on_bytes(len(view))
+                closing = clock()
                 try:
                     fdst.flush()
                 except OSError as e:
                     raise CopyError("dst", dst, e) from e
+            spent["write"] += clock() - closing  # closing may wait until the data is really written
             source_stat = os.fstat(fsrc.fileno())
 
         try:
@@ -136,7 +157,7 @@ def copy_file(
             raise CopyError("dst", dst, e) from e
         if written != copied:
             raise CopyError("dst", dst, f"size on disk {written} != bytes written {copied}")
-        sha = digest.hexdigest()
+        sha = source.digest.hexdigest()
         if expect_sha and sha != expect_sha.lower():
             raise HashMismatch(src)
         try:  # keep the original modification time, like robocopy /COPY:DAT
@@ -152,6 +173,13 @@ def copy_file(
         if created:
             remove_quietly(tmp)
         raise
+    finally:
+        if timing is not None:
+            if source is not None:
+                spent["read"], spent["hash"] = source.read, source.hash
+            spent["total"] = clock() - started
+            for key, seconds in spent.items():
+                timing[key] = timing.get(key, 0.0) + seconds
     return copied, sha
 
 

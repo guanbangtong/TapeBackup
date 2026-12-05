@@ -31,6 +31,12 @@ from .media import (
 )
 
 
+def _hms(seconds: float) -> str:
+    """Seconds as h:mm:ss for the log."""
+    seconds = max(0, round(seconds))
+    return f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
 class TapeMixin:
 
     def _to_tape(self, job: sqlite3.Row, batch: sqlite3.Row) -> bool:
@@ -73,6 +79,7 @@ class TapeMixin:
         self._begin_phase(job["id"], "tape", done=total - need, total=total, on_tape=total - need)
         self.log(f"第 {batch['seq']} 批：写入磁带 {self.tape_id}，{format_bytes(need)}")
 
+        timing: dict[str, float] = {}
         for index, (label, src, dst, size, sha, _written, row) in enumerate(items):
             self._check_stop()
             self.progress.current_file = label
@@ -84,7 +91,7 @@ class TapeMixin:
                 with_retry(
                     lambda src=src, dst=dst, sha=sha: copier.copy_file(
                         src, dst, should_stop=self._stop.is_set, on_bytes=self.progress.add,
-                        chunk=copier.TAPE_CHUNK, expect_sha=sha,
+                        chunk=copier.TAPE_CHUNK, expect_sha=sha, timing=timing, overlap=True,
                     ),
                     delay=self._retry_delay,
                     should_stop=self._stop.is_set,
@@ -101,6 +108,15 @@ class TapeMixin:
             else:
                 con.execute("UPDATE files SET written=? WHERE id=?", (self.tape_id, row["id"]))
             con.commit()
+        if timing:
+            # Reading runs alongside writing, so the parts overlap; "等数据" is how long the tape side
+            # waited for the reading side: large means the staging disk is the slow side.
+            other = timing["total"] - timing["write"] - timing["wait"]
+            self.log(
+                f"第 {batch['seq']} 批写磁带用时 {_hms(timing['total'])}：读中转盘 {_hms(timing['read'])}，"
+                f"算校验 {_hms(timing['hash'])}，写磁带 {_hms(timing['write'])}，"
+                f"等数据 {_hms(timing['wait'])}，其他 {_hms(other)}"
+            )
 
         # Verify: every file of the batch must exist on tape with the expected size.
         rows = con.execute("SELECT * FROM files WHERE batch_id=? AND status='STAGED'", (batch_id,)).fetchall()

@@ -128,7 +128,6 @@ class SearchPage(QWidget):
         header.setSectionResizeMode(0, QHeaderView.Stretch)
         auto_width(self.table, *range(1, len(HEADERS)))
 
-        self.table.horizontalHeaderItem(1).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.empty_label = label(EMPTY_BEFORE, "hint")
         self.empty_label.setAlignment(Qt.AlignCenter)
 

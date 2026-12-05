@@ -113,13 +113,27 @@ QLineEdit:disabled, QComboBox:disabled {{ background: #F9FAFB; color: #9CA3AF; }
 /* the text field inside a number box or combo must not get a second border and padding */
 QAbstractSpinBox QLineEdit, QComboBox QLineEdit {{ border: none; padding: 0; background: transparent; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox::down-arrow {{ image: url(%ARROW%); width: 10px; height: 10px; }}
 QComboBox QAbstractItemView {{ background: {SURFACE}; border: 1px solid {BORDER};
     selection-background-color: {PRIMARY_SOFT}; selection-color: {TEXT}; outline: none; }}
+QComboBox QAbstractItemView::item {{ padding: 5px 8px; }}
+QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:hover {{
+    background: {PRIMARY_SOFT}; color: {TEXT}; }}
 QCheckBox {{ spacing: 8px; background: transparent; }}
 QCheckBox::indicator {{ width: 15px; height: 15px; border: 1px solid #9CA3AF; border-radius: 3px;
     background: {SURFACE}; }}
 QCheckBox::indicator:hover {{ border-color: {PRIMARY}; }}
 QCheckBox::indicator:checked {{ border-color: {PRIMARY}; background: {PRIMARY}; image: url(%CHECK%); }}
+/* a box that cannot be changed is grey, like a disabled button */
+QCheckBox::indicator:disabled {{ border-color: #D1D5DB; background: #F9FAFB; }}
+QCheckBox::indicator:checked:disabled {{ border-color: #C4C9D1; background: #C4C9D1; image: url(%CHECK%); }}
+
+/* right-click menus: same light selection as tables */
+QMenu {{ background: {SURFACE}; border: 1px solid {BORDER}; padding: 4px; }}
+QMenu::item {{ padding: 6px 24px 6px 10px; border-radius: 4px; }}
+QMenu::item:selected {{ background: {PRIMARY_SOFT}; color: {TEXT}; }}
+QMenu::item:disabled {{ color: #9CA3AF; }}
+QMenu::separator {{ height: 1px; background: {BORDER}; margin: 4px 6px; }}
 
 /* folder trees (restore page, raw-only folders): same frame and tick boxes as tables and check boxes */
 QTreeView {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px; outline: none;
@@ -131,6 +145,8 @@ QTreeView::indicator {{ width: 15px; height: 15px; border: 1px solid #9CA3AF; bo
 QTreeView::indicator:hover {{ border-color: {PRIMARY}; }}
 QTreeView::indicator:checked {{ border-color: {PRIMARY}; background: {PRIMARY}; image: url(%CHECK%); }}
 QTreeView::indicator:indeterminate {{ border-color: {PRIMARY}; background: {PRIMARY_SOFT}; }}
+QTreeView::indicator:disabled {{ border-color: #D1D5DB; background: #F9FAFB; }}
+QTreeView::indicator:checked:disabled {{ border-color: #C4C9D1; background: #C4C9D1; image: url(%CHECK%); }}
 
 /* tables: no grid, a hairline between rows, a quiet header */
 QTableWidget, QTableView {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px;
@@ -138,8 +154,13 @@ QTableWidget, QTableView {{ background: {SURFACE}; border: 1px solid {BORDER}; b
 QTableWidget::item, QTableView::item {{ padding: 2px 8px; border: none; border-bottom: 1px solid #F0F1F3; }}
 QTableWidget::item:selected, QTableView::item:selected {{ background: {PRIMARY_SOFT}; color: {TEXT}; }}
 QHeaderView {{ background: transparent; }}
-QHeaderView::section {{ background: {SURFACE}; color: {MUTED}; padding: 8px; border: none;
+QHeaderView::section {{ background: {SURFACE}; color: {MUTED}; padding: 8px 20px 8px 8px; border: none;
     border-bottom: 1px solid {BORDER}; font-size: 9pt; }}
+/* sort arrow in the right padding, so it never covers the column name */
+QHeaderView::down-arrow {{ image: url(%ARROW%); width: 9px; height: 9px; subcontrol-position: center right;
+    right: 6px; }}
+QHeaderView::up-arrow {{ image: url(%ARROW_UP%); width: 9px; height: 9px; subcontrol-position: center right;
+    right: 6px; }}
 QTableCornerButton::section {{ background: {SURFACE}; border: none; }}
 
 /* progress bars: a thin track */
@@ -158,7 +179,7 @@ QScrollBar::handle:vertical:hover {{ background: #9CA3AF; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
 QScrollBar::handle:horizontal {{ background: #D1D5DB; border-radius: 4px; min-width: 28px; }}
-QToolTip {{ background: {TEXT}; color: white; border: none; padding: 5px 8px; }}
+QToolTip {{ background: {SURFACE}; color: {TEXT}; border: 1px solid {BORDER}; border-radius: 4px; padding: 5px 8px; }}
 QMessageBox, QInputDialog {{ background: {SURFACE}; }}
 """
 
@@ -173,7 +194,7 @@ def apply_theme(app: QApplication) -> None:
     for role, colour in (
         (QPalette.Window, CANVAS), (QPalette.WindowText, TEXT), (QPalette.Base, SURFACE),
         (QPalette.AlternateBase, "#F9FAFB"), (QPalette.Text, TEXT), (QPalette.Button, SURFACE),
-        (QPalette.ButtonText, TEXT), (QPalette.ToolTipBase, TEXT), (QPalette.ToolTipText, "#FFFFFF"),
+        (QPalette.ButtonText, TEXT), (QPalette.ToolTipBase, SURFACE), (QPalette.ToolTipText, TEXT),
         (QPalette.Highlight, PRIMARY), (QPalette.HighlightedText, "#FFFFFF"), (QPalette.PlaceholderText, "#9CA3AF"),
     ):
         palette.setColor(role, QColor(colour))
@@ -182,18 +203,23 @@ def apply_theme(app: QApplication) -> None:
     palette.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#9CA3AF"))
     app.setPalette(palette)
     app.setFont(QFont(UI_FONT, 10))
-    app.setStyleSheet(STYLE.replace("%CHECK%", _check_mark_file()))
+    style = STYLE.replace("%CHECK%", _icon_file("check", "#FFFFFF", 4.5, [(7, 17), (13.5, 23), (25, 9.5)]))
+    style = style.replace("%ARROW_UP%", _icon_file("arrow_up", MUTED, 3.5, [(7, 20), (16, 11), (25, 20)]))
+    style = style.replace("%ARROW%", _icon_file("arrow", MUTED, 3.5, [(7, 12), (16, 21), (25, 12)]))
+    app.setStyleSheet(style)
 
 
-def _check_mark_file() -> str:
-    """A white tick for ticked checkboxes. Stylesheets can only take images from files, so draw one."""
-    path = os.path.join(tempfile.gettempdir(), "tapebackup_check.png")
+def _icon_file(name: str, colour: str, width: float, points: list[tuple[float, float]]) -> str:
+    """A small line drawing (tick of a checkbox, arrow of a drop-down) as a PNG file.
+
+    Stylesheets can only take images from files, so draw one into the temp folder."""
+    path = os.path.join(tempfile.gettempdir(), f"tapebackup_{name}.png")
     image = QImage(32, 32, QImage.Format_ARGB32_Premultiplied)
     image.fill(Qt.transparent)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.Antialiasing)
-    painter.setPen(QPen(QColor("#FFFFFF"), 4.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    painter.drawPolyline([QPointF(7, 17), QPointF(13.5, 23), QPointF(25, 9.5)])
+    painter.setPen(QPen(QColor(colour), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    painter.drawPolyline([QPointF(x, y) for x, y in points])
     painter.end()
     image.save(path, "PNG")
     return path.replace("\\", "/")

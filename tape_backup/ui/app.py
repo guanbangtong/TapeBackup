@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 import sys
 
-from PySide6.QtCore import QLockFile
+import PySide6
+from PySide6.QtCore import QLockFile, QTranslator
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QTabWidget
 
@@ -78,7 +79,21 @@ class MainWindow(QMainWindow):
             )
             event.ignore()
             return
+        if self.records_page.is_scanning():
+            QMessageBox.information(self, APP_TITLE, "正在扫描磁带。请先在扫描窗口点击“停止”，等待停止完成后再关闭。")
+            event.ignore()
+            return
         event.accept()
+
+
+def install_chinese(app: QApplication) -> bool:
+    """Qt's own texts in Chinese: Yes/No/OK in message boxes, the right-click menu of text boxes."""
+    # Next to the PySide6 package both when run from source and inside the packed exe.
+    folder = os.path.join(os.path.dirname(PySide6.__file__), "translations")
+    translator = QTranslator(app)  # parented to app, so it stays alive
+    if not translator.load("qtbase_zh_CN", folder):
+        return False
+    return app.installTranslator(translator)
 
 
 def main() -> int:
@@ -89,6 +104,7 @@ def main() -> int:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TapeBackup")
     app = QApplication(sys.argv)
     app.setWindowIcon(app_icon())
+    install_chinese(app)
     apply_theme(app)
 
     cfg = Config.load()
